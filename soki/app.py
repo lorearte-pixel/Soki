@@ -15,7 +15,7 @@ from pathlib import Path
 
 import webview
 
-from . import config, ripasso
+from . import config, mappa, ripasso
 from .config import RADICE
 from .dialogo import COPIA, RISPIEGA, Dialogo, immagine_url
 from .motore import SISTEMA, Motore
@@ -121,6 +121,25 @@ class Ponte:
 
     def spegni(self):
         self._app.spegni()
+
+    # --- mappa del corso ---
+
+    def mappa(self, corso=None):
+        return self._app.studio.mappa(str(corso) if corso else None)
+
+    def mappa_qui(self):
+        return self._app.studio.qui()
+
+    def mappa_salva(self, corso, argomenti, fuori):
+        return mappa.salva(str(corso), argomenti, fuori)
+
+    def mappa_includi(self, corso, nome):
+        mappa.includi(str(corso), str(nome))
+        return self.mappa(corso)
+
+    def mappa_dimentica(self, corso, nome):
+        mappa.dimentica(str(corso), str(nome))
+        return self.mappa(corso)
 
     # --- orale ---
 

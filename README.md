@@ -51,6 +51,21 @@ controllo si ferma e lascia il posto.
 Controlla al massimo sei conti, scelti e trascritti dal modello: **non** il ragionamento, né i conti che non elenca. Se non sa
 rifarne uno, non dice niente. Un "non torna" può anche essere un conto trascritto male: guarda i passaggi.
 
+### Mappa del corso
+
+Nel menu ⋯, "Mappa del corso" mostra gli argomenti del corso, le parti di ognuno e le slide in cui si trovano. Premi una parte o le sue
+pagine per vedere la slide; da lì puoi aprire il PDF nel browser. "Sei a …", in verde, porta alla parte che stai guardando.
+
+Per correggere, passa sopra una riga e premi la matita: cambi il nome, sposti la parte in un altro argomento, scegli da che slide a che
+slide va, la dividi o la unisci a un'altra. Ogni slide sta in una parte sola: se allarghi una parte, le slide si tolgono a quella vicina;
+se la restringi, vanno in "Da assegnare". Tutto si salva subito e la freccia in alto (o Ctrl+Z) annulla, finché non chiudi la mappa o
+cambi corso. Un pallino dorato segna ciò che hai corretto tu.
+
+Se un PDF cambia nome o acquista slide, le correzioni restano. Le slide nuove in mezzo a una parte entrano in quella parte, le altre
+in "Da assegnare". Le raccolte di domande restano fuori, ma si possono aggiungere.
+
+Per ora Soki non crea la mappa da solo: un corso senza mappa lo dice.
+
 ### Simula l'orale
 
 Nel menu ⋯, "Simula l'orale" ti fa tre domande prese dalle raccolte del corso: i PDF con "domande" oppure "orale" nel nome, dentro la
@@ -161,6 +176,7 @@ Provato con Qwen4 35B, una scheda da 12 GB e 32 GB di RAM: usa circa 18 GB di RA
 | `apri.py` | Sceglie e apre un PDF su richiesta |
 | `conti.py` | Rifà i conti delle risposte |
 | `ripasso.py` | Domande da rivedere, a distanza di giorni |
+| `mappa.py` | La mappa di un corso: argomenti, parti, slide e correzioni |
 | `orale.py` | Simula l'orale: raccolte, domande, rincalzi e giudizi |
 | `dialogo.py` | Domande e risposte, in comune tra le due finestre |
 | `motore.py` | Richieste al modello e risposte |

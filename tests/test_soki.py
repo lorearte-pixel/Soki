@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from soki import apri, config, conti, memoria, orale, ripasso
+from soki import apri, config, conti, mappa, memoria, orale, ripasso
 from soki.app import App, Ponte
 from soki.corso import Archivio, materiale, parole, percorso, posizione, pulisci
 from soki.dialogo import COPIA, RISPIEGA, Dialogo, contenuto, immagine_url
@@ -519,6 +519,8 @@ class Soki(unittest.TestCase):
             fine = time.time() + 5
             while any(p["stato"] != "fatta" for p in o.prove) and time.time() < fine:
                 time.sleep(0.01)
+            with o.stato:  # l'ultimo giudizio finisce di scrivere la sua scheda
+                pass
             self.assertEqual([(p["bene"], p["muto"]) for p in o.prove], [(False, False), (True, False), (False, True)])
             self.assertEqual(set(giudizi), {"a_fondo"})
             self.assertEqual(fondi, {("veloce", False), ("a_fondo", True)})  # solo i giudizi lasciano il posto a chi aspetta
@@ -757,6 +759,84 @@ class Soki(unittest.TestCase):
             self.assertEqual(studio.albero()["aperto"], "Reti/a.pdf")
             studio.archivio.cartella = None
             self.assertIsNone(studio.albero())
+
+    def mappa_di_prova(self, **file):
+        """Un archivio con un corso solo, "Reti", e la memoria in una cartella a parte."""
+        finta = patch.object(memoria, "MEMORIA", self.radice.parent / "memoria")
+        finta.start()
+        self.addCleanup(finta.stop)
+        a = self.archivio(self.radice, Reti={f"{n}.pdf": testi for n, testi in file.items()})
+        a.aggiorna()
+        return a
+
+    def test_mappa_ogni_slide_in_una_parte_sola(self):
+        dati = {"argomenti": [{"nome": "  Primo  argomento ", "parti": [{"nome": "x", "mio": True, "slide": [["a", 1, 3]]}, {"nome": "y", "slide": [["a", 2, 9], ["b", 0, 1]]},
+                                                                        {"nome": "vuota", "slide": [["a", 1, 2], ["ignoto", 1, 5]]}]}],
+                "fuori": [{"nome": "", "slide": [["b", 1, 2]]}]}
+        self.assertEqual(mappa.ripulita(dati, {"a": 4, "b": 2}), {
+            "argomenti": [{"nome": "Primo argomento", "parti": [{"nome": "x", "mio": True, "slide": [["a", 1, 3]]}, {"nome": "y", "slide": [["a", 4, 4], ["b", 1, 1]]}]}],
+            "fuori": [{"nome": "Senza nome", "slide": [["b", 2, 2]]}]})
+
+    def test_mappa_nomi_brevi_dei_pdf(self):
+        nomi = ["R/3 - Modelli 26.pdf", "R/6 - OSI 26.pdf", "R/6 bis no - Internet 26.pdf", "C/CAT_parte2a_stato_2026_09_14.pdf", "R/Esercizi.pdf"]
+        self.assertEqual(list(mappa.sigle(nomi).values()), ["3", "6", "6 bis", "2a", "Esercizi"])
+        self.assertEqual(list(mappa.sigle(["R/1 - a.pdf", "S/1 - b.pdf"]).values()), ["1 - a", "1 - b"])  # lo stesso numero due volte non distingue
+
+    def test_mappa_segue_i_pdf_che_cambiano(self):
+        testi = ["Indice", "Socket", "Porte", "Datagrammi", "Connessioni", "Chiusura"]
+        a = self.mappa_di_prova(a=[f"{t} {i}" for i, t in enumerate(testi, 1)], domande=["Che cos'è?"])
+        self.assertIsNone(mappa.apri("Reti", a.documenti))
+        self.assertFalse(mappa.salva("Reti", [], []))
+        n = "Reti/a.pdf"
+        mappa.crea("Reti", [d for d in a.documenti if d.nome == n], [{"nome": "Socket", "parti": [{"nome": "Basi", "slide": [[n, 2, 3]]}, {"nome": "Tipi", "mio": True, "slide": [[n, 4, 6]]}]}],
+                   [{"nome": "Indici", "slide": [[n, 1, 1]]}])
+        ora = mappa.apri("Reti", a.documenti)
+        self.assertEqual(ora["file"], [{"nome": n, "sigla": "a", "quante": 6, "manca": False}])
+        self.assertEqual(ora["esclusi"], ["Reti/domande.pdf"])  # una raccolta di domande non è materia da studiare
+
+        # una slide in più dentro "Tipi", una tra due parti, e il numero di pagina stampato che cambia su tutte le altre; il file cambia nome
+        nuovi = ["Indice", "Socket", "Porte", "Sommario", "Datagrammi", "Esempio", "Connessioni", "Chiusura"]
+        (self.radice / "Reti" / "a.pdf").unlink()
+        a = self.archivio(self.radice, Reti={"b.pdf": [f"{t} {i}" for i, t in enumerate(nuovi, 1)]})
+        a.aggiorna()
+        ora, b = mappa.apri("Reti", a.documenti), "Reti/b.pdf"
+        self.assertEqual([(p["nome"], p["slide"]) for p in ora["argomenti"][0]["parti"]], [("Basi", [[b, 2, 3]]), ("Tipi", [[b, 5, 8]])])  # la 4 è da assegnare
+        self.assertEqual([f["nome"] for f in ora["file"]], [b])
+        self.assertTrue(ora["argomenti"][0]["parti"][1]["mio"])
+
+        # un PDF tolto non porta via le correzioni, finché non lo decide lo studente
+        (self.radice / "Reti" / "b.pdf").unlink()
+        a.aggiorna()
+        ora = mappa.apri("Reti", a.documenti)
+        self.assertTrue(ora["file"][0]["manca"])
+        self.assertEqual(len(ora["argomenti"][0]["parti"]), 2)
+        mappa.dimentica("Reti", b)
+        mappa.includi("Reti", "Reti/domande.pdf")
+        ora = mappa.apri("Reti", a.documenti)
+        self.assertEqual((ora["argomenti"][0]["parti"], ora["esclusi"], ora["file"][0]["quante"]), ([], [], 1))
+
+    def test_mappa_salva_le_correzioni(self):
+        a, n = self.mappa_di_prova(a=["Uno", "Due", "Tre"]), "Reti/a.pdf"
+        mappa.crea("Reti", a.documenti, [{"nome": "A", "parti": [{"nome": "x", "slide": [[n, 1, 3]]}]}], [])
+        nuovi = [{"nome": "B", "mio": True, "parti": [{"nome": "x", "slide": [[n, 1, 2]]}]}]
+        self.assertTrue(mappa.salva("Reti", nuovi, [{"nome": "y", "slide": [[n, 3, 3]]}]))
+        ora = mappa.apri("Reti", a.documenti)
+        self.assertEqual((ora["argomenti"], ora["fuori"]), (nuovi, [{"nome": "y", "slide": [[n, 3, 3]]}]))
+
+    def test_mappa_del_corso_che_si_sta_guardando(self):
+        a = self.mappa_di_prova(a=["Uno", "Due"])
+        self.archivio(self.radice, Controlli={"c.pdf": ["Poli"]})
+        with patch("soki.studio.memoria.impostazioni", lambda **k: {"cartella": str(self.radice)}):
+            studio = Studio(lambda *a: None)
+            self.assertEqual(studio.mappa(), {"corsi": ["Controlli", "Reti"], "corso": "Controlli", "qui": None, "mappa": None})
+            mappa.crea("Reti", a.documenti, [], [])
+            self.assertEqual(studio.mappa()["corso"], "Reti")  # se non si guarda niente, un corso che la mappa ce l'ha
+            studio.davanti = self.radice / "Controlli" / "c.pdf", 1
+            ora = studio.mappa()
+            self.assertEqual((ora["corso"], ora["qui"]), ("Controlli", ["Controlli/c.pdf", 1]))
+            self.assertEqual(studio.mappa("Reti")["corso"], "Reti")
+            studio.archivio.cartella = None
+            self.assertIsNone(studio.mappa())
 
     def test_indirizzo_aperto_nel_browser(self):
         with patch.object(apri, "browser", return_value="firefox.exe"), patch("soki.apri.subprocess.Popen") as avviato:

@@ -3,7 +3,7 @@ import os
 import time
 from pathlib import Path
 
-from . import apri, memoria, ripasso
+from . import apri, mappa, memoria, ripasso
 from .corso import Archivio, dedicata, immagine, materiale, pdf_aperto, testo_pagina
 from .dialogo import immagine_url
 from .motore import FORMULE
@@ -262,6 +262,27 @@ class Studio:
         ora = self.davanti or (self.pagina_ora and (self.pagina_ora["file"], self.pagina_ora["numero"]))
         return {"nome": cartella.name, "file": [nome for _, nome, _ in elenco], "tagliata": self.archivio.tagliata,
                 "aperto": next((nome for file, nome, _ in elenco if ora and file == ora[0]), None)}
+
+    # --- mappa del corso ---
+
+    def mappa(self, corso=None):
+        """I corsi della cartella e la mappa di uno: quello chiesto, o quello che si sta guardando. None senza cartella."""
+        cartella = self.archivio.cartella
+        if not cartella or not cartella.is_dir():
+            return None
+        self._aggiorna()
+        documenti = [d for d in self.archivio.documenti if not d.materia.startswith("fuori:")]
+        corsi, qui = list(dict.fromkeys(d.materia for d in documenti)), self.qui()
+        guardato = next((d.materia for d in documenti if qui and d.nome == qui[0]), None)
+        if corso not in corsi:
+            corso = guardato or next((c for c in corsi if mappa.pronta(c)), corsi[0] if corsi else None)
+        return {"corsi": corsi, "corso": corso, "qui": qui, "mappa": mappa.apri(corso, documenti) if corso else None}
+
+    def qui(self):
+        """[nome, pagina] della slide davanti, se è di un PDF della cartella."""
+        ora = self.davanti or (self.pagina_ora and (self.pagina_ora["file"], self.pagina_ora["numero"]))
+        nome = next((d.nome for d in self.archivio.documenti if ora and d.file == ora[0] and not d.materia.startswith("fuori:")), None)
+        return [nome, ora[1]] if nome else None
 
     # --- aprire un PDF ---
 

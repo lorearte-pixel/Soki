@@ -237,6 +237,7 @@ const azioni = {
   nota: (t) => { if ($("testo").childElementCount) $("testo").append(nodo("div", "nota", t)); },
   anteprima: (dati) => { $("anteprima").src = dati; $("anteprima").hidden = false; },
   domanda: (q) => {
+    chiudiMappa();
     const d = fumetto(q.testo, q.ritaglio, q.citazione);
     if ($("campo").value.trim() === q.testo) { $("campo").value = ""; anteprimaFormula(); }
     risposta = $("testo").appendChild(nodo("div", "risposta"));
@@ -266,7 +267,7 @@ const azioni = {
   cartella: (c) => { $("cartella").title = `I PDF in ${c}`; },
   fonti: (f) => { fonti = f; },
   orale: (d) => orale[d.fase](d),
-  allega: (dati) => { allega(dati); $("campo").focus(); },
+  allega: (dati) => { chiudiMappa(); allega(dati); $("campo").focus(); },
   fuoco: () => $("campo").focus(),
 };
 
@@ -452,6 +453,7 @@ window.addEventListener("pywebviewready", async () => {
   $("campo").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (!occupata) invia(); } };
   $("prima").onclick = () => mostra(mostrata[0], mostrata[1] - 1, null, -1);
   $("dopo").onclick = () => mostra(mostrata[0], mostrata[1] + 1, null, 1);
+  $("nel-browser").onclick = () => { api.apri(...mostrata); $("lettore").close(); };
   $("chiudi").onclick = () => $("lettore").close();
   $("lettore").onclick = (e) => { if (e.target === $("lettore")) $("lettore").close(); };
   $("lettore").onkeydown = (e) => { if (e.key === "ArrowLeft") $("prima").click(); if (e.key === "ArrowRight") $("dopo").click(); };

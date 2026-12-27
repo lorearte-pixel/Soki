@@ -37,7 +37,7 @@ header { display: flex; align-items: center; gap: 4px; padding: 10px 12px; }
 #menu button:hover { background: #323232; }
 #spegni:not(:first-child) { margin-top: 4px; border-top: 1px solid var(--bordo); border-radius: 0 0 9px 9px; }
 header #cattura { display: inline-flex; align-items: center; gap: 8px; border-radius: 99px; }
-body.cattura :is(#simula, #appunti, #cartella, #ricomincia) { display: none; }
+body.cattura :is(#apri-mappa, #simula, #appunti, #cartella, #ricomincia) { display: none; }
 #altrove { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 12px; font-size: 13.5px;
   background: var(--piano); border-bottom: 1px solid var(--bordo); }
 #altrove button { padding: 3px 10px; }
@@ -306,4 +306,52 @@ body.orale #aiuti.su { opacity: 1; transform: none; pointer-events: auto; }
 .voto summary { cursor: pointer; color: var(--tenue); }
 .voto details div { margin-top: 6px; }
 .voto img { display: block; width: 100%; margin-top: 10px; border-radius: 8px; cursor: zoom-in; }
+/* Anche la mappa prende il posto della conversazione: in basso restano solo gli avvisi. */
+#mappa, body:not(.mappa) :is(#annulla, #chiudi-mappa) { display: none; }
+body.mappa :is(#testo, #benvenuto, #altrove, #pronte, #riquadro, #altro) { display: none !important; }
+body.mappa #mappa { display: block; flex: 1; min-height: 0; overflow-y: auto; padding: 6px 16px 24px; scrollbar-width: thin; scrollbar-color: #444 transparent; }
+#chiudi-mappa { margin-left: 6px; padding: 4px 13px; border-radius: 99px; background: none; }
+#mappa h1 { margin: 10px 0 12px; font-size: 22px; font-weight: 600; }
+#mappa .sotto { margin: 0 4px 10px; color: var(--tenue); }
+.riassunto { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 13.5px; }
+.riassunto button { padding: 0; font-size: 13.5px; color: var(--slide); background: none; border: 0; }
+.riassunto button:hover { text-decoration: underline; }
+.testa, .parte { display: flex; align-items: center; gap: 2px; border-radius: 11px; }
+.testa:hover, .parte:hover { background: var(--piano); }
+.apre { flex: 1; min-width: 0; display: grid; grid-template-columns: 14px 20px 1fr auto; align-items: center; gap: 8px; padding: 8px 4px 8px 8px; text-align: left; white-space: normal; font-weight: 600; background: none; border: 0; }
+.apre::before { content: ""; width: 14px; height: 14px; color: var(--tenue); background: currentColor; mask: var(--freccia) center / contain no-repeat; transition: rotate .22s var(--dolce); }
+.aperto .apre::before { rotate: 90deg; }
+.apre :is(i, small) { font-style: normal; font-weight: 400; color: var(--tenue); }
+.apre i { text-align: right; }
+.apre small { font-size: 12.5px; white-space: nowrap; }
+.qui .apre span, .parte.qui .nomina { color: var(--slide); }
+.libere .apre { color: var(--piu); }
+.fuori { margin-top: 14px; padding-top: 8px; border-top: 1px solid var(--bordo); }
+.fuori .apre { font-weight: 400; color: var(--tenue); }
+.dentro { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .28s var(--dolce); }
+.dentro > div { min-height: 0; overflow: hidden; }
+.aperto > .dentro { grid-template-rows: 1fr; }
+.parti { margin: 0 0 10px 23px; padding-left: 8px; border-left: 1px solid var(--bordo); }
+.nomina { flex: 1; min-width: 0; padding: 6px 8px; font-size: 14.5px; line-height: 1.4; text-align: left; white-space: normal; background: none; border: 0; }
+.dove { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: 60%; }
+.dove button, .esclusi button { padding: 1px 9px; font-size: 12.5px; line-height: 1.5; text-align: left; white-space: normal; color: var(--corso); background: rgb(139 179 238 / .11); border: 0; border-radius: 99px; }
+.dove button:hover:enabled, .esclusi button:hover { background: rgb(139 179 238 / .24); }
+.matita { flex: none; display: grid; place-items: center; width: 32px; height: 30px; padding: 0; color: var(--tenue); background: none; border: 0; border-radius: 9px; opacity: 0; transition: opacity .15s, color .15s; }
+.matita svg { width: 16px; height: 16px; }
+:is(.testa, .parte):hover .matita, .matita:is(:focus-visible, [aria-expanded=true]) { opacity: 1; }
+.matita:hover, .matita[aria-expanded=true] { color: var(--accento); }
+.mio::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 7px; vertical-align: 2px; background: var(--accento); border-radius: 9px; }
+.correggi { display: grid; gap: 9px; margin: 4px 0 10px; padding: 12px 14px; font-size: 14px; background: var(--piano); border: 1px solid var(--bordo); border-radius: 13px; }
+.correggi label, .tratto { display: grid; align-items: center; gap: 9px; color: var(--tenue); }
+.correggi label { grid-template-columns: 76px 1fr; }
+.tratto { grid-template-columns: 76px auto 64px auto 64px 1fr; }
+.tratto small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.correggi :is(input, select) { width: 100%; min-width: 0; padding: 6px 10px; font: inherit; color: var(--testo); background: var(--fondo); border: 1px solid var(--bordo); border-radius: 9px; outline: 0; }
+.correggi :is(input, select):focus { border-color: var(--accento); }
+.fine { display: flex; flex-wrap: wrap; gap: 7px; }
+.fine button { padding: 5px 13px; font-size: 13.5px; }
+.fine .fatto { margin-left: auto; font-weight: 600; color: var(--sopra); background: var(--accento); border-color: transparent; }
+.nuovo { margin: 8px 0 0 8px; padding: 5px 13px; font-size: 13.5px; color: var(--tenue); background: none; border-radius: 99px; }
+.esclusi { margin: 8px; font-size: 13px; line-height: 1.9; color: var(--tenue); }
+.esclusi button { margin-right: 4px; }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after, ::backdrop { transition: none !important; animation: none !important; } }
