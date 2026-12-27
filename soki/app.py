@@ -64,8 +64,9 @@ class Ponte:
     def pronta(self):
         self._finestra.caricata.set()
 
-    def chiedi(self, testo, pulsante, meglio):
-        return self._finestra.dialogo.chiedi(str(testo), bool(pulsante), bool(meglio))
+    def chiedi(self, testo, pulsante, meglio, pezzo=False):
+        """Con `pezzo` la domanda riguarda l'ultimo pezzo di slide scelto, che la pagina mostra allegato."""
+        return self._finestra.dialogo.chiedi(str(testo), bool(pulsante), bool(meglio), self._app.pezzo if pezzo else None)
 
     def ferma(self):
         self._finestra.dialogo.ferma.set()
@@ -133,7 +134,7 @@ class Finestra:
 class App:
     def __init__(self):
         coordinate_vere()
-        self.uscendo = False
+        self.uscendo, self.pezzo = False, None
         self.lavori = queue.Queue()  # i tasti rapidi lasciano qui le azioni, eseguite una alla volta
         self.pannello = Finestra(self, "studio", "Soki", width=LARGO, height=900, min_size=(400, 420), on_top=True)
         self.ritaglio = Finestra(self, "cattura", "Soki - Cattura", width=660, height=700, min_size=(480, 440), hidden=True)
@@ -243,7 +244,7 @@ class App:
             self.studio.scegli_cartella(scelta[0])
 
     def ritaglia(self, testo="", meglio=False):
-        """Sceglie un pezzo di slide e chiede solo di quello: la domanda scritta, oppure "Spiegami questo pezzo"."""
+        """Sceglie un pezzo di slide. Se la domanda è già scritta parte subito; altrimenti il pezzo resta allegato e la si scrive."""
         if self.pannello.dialogo.occupata:
             self.avvisa("Sto ancora rispondendo: premi Ferma prima di scegliere un pezzo.")
             return
@@ -254,8 +255,12 @@ class App:
         zona = self._zona()
         in_primo_piano(self.pannello.maniglia)
         if len(zona) == 4 and min(zona[2:]) >= MINIMO:
-            testo = testo.strip()
-            self.pannello.dialogo.chiedi(testo or PEZZO, not testo, meglio, immagine_url(cattura(*zona)))
+            self.pezzo = immagine_url(cattura(*zona))
+            if testo.strip():
+                self.pannello.dialogo.chiedi(testo, False, meglio, self.pezzo)
+            else:
+                self.pannello.invia("allega", self.pezzo)
+                self.pannello.invia("stato", "Scrivi che cosa vuoi sapere, o premi Invio per fartelo spiegare.")
         elif zona:
             self.pannello.invia("stato", "Rettangolo troppo piccolo: trascina tenendo premuto il mouse.")
 

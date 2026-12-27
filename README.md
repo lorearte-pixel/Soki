@@ -20,7 +20,7 @@ domande e appunti non escono dal computer.
 | Tasto | Che cosa fa |
 |---|---|
 | `Ctrl+Alt+S` | Porta davanti il pannello e lo aggancia alla finestra in uso |
-| `Ctrl+Alt+P` | **Spiegami questo pezzo:** trascini un rettangolo su una formula o un grafico |
+| `Ctrl+Alt+P` | **Spiegami questo pezzo:** trascini un rettangolo su una formula o un grafico, poi scrivi una domanda o premi `Invio`; `Esc` lo toglie |
 | `Ctrl+Alt+Q` | Cattura una zona qualsiasi dello schermo, in una finestra a parte: errori, testi da tradurre o copiare |
 
 Le risposte sono divise in parti:

@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from soki import config, memoria
-from soki.app import Ponte
+from soki.app import App, Ponte
 from soki.corso import Archivio, materiale, parole, percorso, pulisci
 from soki.dialogo import COPIA, Dialogo, contenuto, immagine_url
 from soki.motore import Motore, Occupato, accorcia, corpo, limite, pezzi, separa
@@ -361,6 +361,23 @@ class Soki(unittest.TestCase):
         copia.mkdir()
         (copia / "due.pdf").write_text("Serie Fourier", encoding="utf-8")
         self.assertEqual(a.aggiorna(copia / "due.pdf").nome, "Analisi/due.pdf")
+
+    def test_pezzo_allegato_in_attesa_del_testo(self):
+        app = Mock()
+        app._zona.return_value = [0, 0, 50, 50]
+        app.pannello.dialogo.occupata = False
+        with patch("soki.app.cattura", return_value=b"x"), patch("soki.app.in_primo_piano"):
+            App.ritaglia(app)
+            foto = immagine_url(b"x")
+            app.pannello.dialogo.chiedi.assert_not_called()  # si aspetta il testo
+            app.pannello.invia.assert_any_call("allega", foto)
+            ponte = Ponte(app, app.pannello)
+            ponte.chiedi("perché?", False, True, True)
+            app.pannello.dialogo.chiedi.assert_called_with("perché?", False, True, foto)
+            ponte.chiedi("e poi?", False, False)
+            app.pannello.dialogo.chiedi.assert_called_with("e poi?", False, False, None)
+            App.ritaglia(app, "già scritta", True)
+            app.pannello.dialogo.chiedi.assert_called_with("già scritta", False, True, foto)
 
     def test_tendina_resta_come_lasciata_in_ogni_finestra(self):
         app = Mock()

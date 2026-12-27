@@ -1,6 +1,6 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
-let api = null, occupata = false, risposta = null, testo = "", fonti = { documenti: [], sigle: [] }, mostrata = null;
+let api = null, occupata = false, risposta = null, testo = "", fonti = { documenti: [], sigle: [] }, mostrata = null, pezzo = "";
 
 // "Analisi/lezione1.pdf" diventa "lezione1", o "Analisi · lezione1" se il corso non è quello della pagina aperta.
 function breve(nome) {
@@ -92,6 +92,7 @@ const azioni = {
   },
   cartella: (c) => { $("cartella").title = `${c}\nClic per cambiarla`; },
   fonti: (f) => { fonti = f; },
+  allega: (dati) => { allega(dati); $("campo").focus(); },
   fuoco: () => $("campo").focus(),
 };
 
@@ -122,10 +123,27 @@ function tendina(chiusa) {
   if (inFondo) t.scrollTop = t.scrollHeight;
 }
 
+// Il pezzo di slide scelto resta sopra la barra finché la domanda parte o lo si toglie. Senza dati, lo toglie.
+function allega(dati) {
+  $("allegato").hidden = !dati;
+  if (dati) $("allegato").firstChild.src = dati; else $("allegato").firstChild.removeAttribute("src");
+  $("campo").placeholder = dati ? "Aggiungi una domanda, o premi Invio" : domandaVuota;
+}
+const domandaVuota = $("campo").placeholder;
+
+// Se c'è un pezzo allegato va con la domanda, scritta o di un pulsante.
+async function manda(domanda, pulsante) {
+  const conPezzo = !$("allegato").hidden;
+  const partita = await api.chiedi(domanda, pulsante, $("meglio").checked, conPezzo);
+  if (partita && conPezzo) allega(null);
+  return partita;
+}
+
 async function invia() {
   if (occupata) { api.ferma(); return; }
   const v = $("campo").value.trim();
-  if (v && await api.chiedi(v, false, $("meglio").checked)) { $("campo").value = ""; anteprimaFormula(); }
+  if (v) { if (await manda(v, false)) { $("campo").value = ""; anteprimaFormula(); } }
+  else if (!$("allegato").hidden) manda(pezzo, true);
 }
 
 window.addEventListener("pywebviewready", async () => {
@@ -135,13 +153,15 @@ window.addEventListener("pywebviewready", async () => {
   const c = await api.configura();
   document.body.classList.add(c.tipo);
   for (const nome of c.pronte) {
-    const pezzo = nome === c.pezzo;
-    const b = nodo("button", pezzo ? "principale" : "", nome);
-    // Se nel campo c'è già una domanda, vale quella per il pezzo scelto.
-    b.onclick = () => pezzo ? api.ritaglia($("campo").value, $("meglio").checked) : api.chiedi(nome, true, $("meglio").checked);
-    if (pezzo) b.title = "Trascina un rettangolo sulla slide (Ctrl+Alt+P). Se hai scritto una domanda, userò quella.";
+    const scegli = nome === c.pezzo;
+    const b = nodo("button", scegli ? "principale" : "", nome);
+    // Con un pezzo già allegato lo manda; altrimenti lo fa scegliere, e una domanda già scritta parte subito.
+    b.onclick = () => !scegli ? manda(nome, true) : $("allegato").hidden ? api.ritaglia($("campo").value, $("meglio").checked) : invia();
+    if (scegli) b.title = "Trascina un rettangolo sulla slide (Ctrl+Alt+P), poi scrivi che cosa vuoi sapere o premi Invio.";
     $("pronte").append(b);
   }
+  pezzo = c.pezzo;
+  $("togli").onclick = () => { allega(null); $("campo").focus(); };
   tendina(c.chiusa);
   $("tendina").onclick = () => { const chiusa = !$("pronte").hidden; tendina(chiusa); api.tendina(chiusa); };
   $("spegni").hidden = !c.spegnibile;
@@ -161,7 +181,7 @@ window.addEventListener("pywebviewready", async () => {
   };
   $("invio").onclick = invia;
   $("campo").oninput = anteprimaFormula;
-  $("campo").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (!occupata) invia(); } };
+  $("campo").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (!occupata) invia(); } else if (e.key === "Escape") allega(null); };
   $("prima").onclick = () => mostra(mostrata[0], mostrata[1] - 1);
   $("dopo").onclick = () => mostra(mostrata[0], mostrata[1] + 1);
   $("chiudi").onclick = () => $("lettore").close();

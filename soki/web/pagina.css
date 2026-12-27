@@ -73,6 +73,9 @@ footer { padding: 0 12px 10px; border-top: 1px solid var(--bordo); }
 #pronte { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 #pronte button { flex: 1 1 auto; }
 #prova { padding: 6px 10px; margin-bottom: 6px; border: 1px dashed var(--bordo); border-radius: 7px; max-height: 120px; overflow: auto; }
+#allegato { display: flex; align-items: flex-start; gap: 6px; margin-bottom: 6px; }
+#allegato img { max-width: calc(100% - 40px); max-height: 110px; border: 1px solid var(--accento); border-radius: 6px; }
+#togli { padding: 2px 8px; font-size: 12px; color: var(--tenue); }
 #riga { display: flex; gap: 8px; align-items: flex-end; }
 #campo { flex: 1; min-width: 0; resize: none; font: inherit; color: var(--testo); background: var(--piano); border: 1px solid var(--bordo); border-radius: 7px; padding: 6px 10px; }
 #sotto { display: flex; justify-content: space-between; gap: 12px; margin-top: 7px; font-size: 13px; color: var(--tenue); }
