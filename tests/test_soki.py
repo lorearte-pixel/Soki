@@ -16,7 +16,7 @@ from soki import apri, config, conti, mappa, memoria, orale, ripasso
 from soki.app import App, Ponte
 from soki.corso import Archivio, materiale, parole, percorso, posizione, pulisci
 from soki.dialogo import COPIA, RISPIEGA, Dialogo, contenuto, immagine_url
-from soki.motore import Motore, Occupato, accorcia, corpo, limite, pezzi, separa
+from soki.motore import SISTEMA, Motore, Occupato, accorcia, corpo, limite, pezzi, senza_cinese, separa
 from soki.studio import Studio, altra_slide
 from soki.server import Server
 from soki.velo import rettangolo
@@ -55,6 +55,16 @@ class Soki(unittest.TestCase):
         self.assertEqual(list(pezzi(righe)), [("pensiero", "mm"), ("testo", "perché"), ("fine", "stop")])
         with self.assertRaises(Occupato):
             list(pezzi([riga(error={"message": "x"})]))
+
+    def test_niente_parole_cinesi_in_mezzo_all_italiano(self):
+        def vieta(testo, sistema="studio", ruolo="user"):
+            return bool(senza_cinese([{"role": ruolo, "content": testo}], sistema))
+        self.assertTrue(vieta("Che cos'è una cache?"))
+        self.assertTrue(vieta([{"type": "image_url", "image_url": {"url": "data:"}}, {"type": "text", "text": "Spiega"}]))
+        self.assertTrue(vieta("può\u7f13\u5b58are", ruolo="assistant"))  # uno sbaglio già fatto non dà il permesso di rifarlo
+        self.assertFalse(vieta("Che cosa vuol dire \u732b?"))
+        self.assertFalse(vieta([{"type": "text", "text": "Come si dice gatto in giapponese?"}]))
+        self.assertFalse(vieta("Trascrivi tutto il testo", SISTEMA))  # un ritaglio può averne
 
     def test_pause(self):
         p = [{"da": "12:55", "a": "13:15"}]
