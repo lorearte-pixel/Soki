@@ -45,6 +45,8 @@ class Soki(unittest.TestCase):
     def test_pannello_dai_preferiti_alla_barra_delle_app(self):
         self.assertEqual(accanto((0, 0, 2560, 1392), 121, 480), (2080, 121, 480, 1271))
         self.assertEqual(accanto((-1920, 40, 1920, 1000), 121, 480), (-480, 161, 480, 879))  # monitor a sinistra
+        self.assertEqual(accanto((0, 0, 2560, 1392), 121, 480, 24), (2056, 121, 480, 1271))  # barra di scorrimento libera
+        self.assertEqual(accanto((0, 0, 500, 900), 121, 480, 24), (0, 121, 476, 779))
 
     def test_flusso_separa_pensiero_testo_e_fine(self):
         righe = [b"\n", riga(choices=[{"delta": {"role": "assistant", "content": None}}]),

@@ -188,11 +188,11 @@ def inizio_pagina(area, zoom=1):
     return trovati[0] if trovati else round(121 * zoom)
 
 
-def accanto(area, cima, largo):
-    """Posizione sul lato destro del monitor, da `cima` pixel sotto il bordo fino alla barra delle app."""
+def accanto(area, cima, largo, spazio=0):
+    """Posizione sul lato destro del monitor, da `cima` pixel sotto il bordo fino alla barra delle app. A destra resta `spazio`."""
     x, y, larga, alta = area
-    largo = min(largo, larga)
-    return x + larga - largo, y + cima, largo, alta - cima
+    largo = min(largo, larga - spazio)
+    return x + larga - spazio - largo, y + cima, largo, alta - cima
 
 
 def sistema_finestra(finestra, icona, posizione=None):

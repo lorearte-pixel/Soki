@@ -19,7 +19,7 @@ from . import config, memoria, ripasso
 from .config import RADICE
 from .dialogo import COPIA, Dialogo, immagine_url
 from .motore import SISTEMA, Motore
-from .studio import LARGO, PEZZO, PRONTE as PRONTE_STUDIO, SISTEMA as SISTEMA_STUDIO, Studio
+from .studio import LARGO, SPAZIO, PEZZO, PRONTE as PRONTE_STUDIO, SISTEMA as SISTEMA_STUDIO, Studio
 from .windows import (TastiRapidi, accanto, area_di_lavoro, cattura, coordinate_vere, finestra_attiva, in_primo_piano, inizio_pagina,
                       negli_appunti, scala, sistema_finestra)
 
@@ -270,10 +270,11 @@ class App:
 
     def _colloca(self):
         """Il pannello a destra nel monitor in uso, alto come la pagina del browser: dai preferiti alla barra delle app.
+        Resta scoperta la barra di scorrimento.
         Solo all'avvio: poi resta dove lo mette l'utente."""
         vicina = finestra_attiva() or self.pannello.maniglia
         area, zoom = area_di_lavoro(vicina), scala(vicina)
-        sistema_finestra(self.pannello.maniglia, ICONA, accanto(area, inizio_pagina(area, zoom), round(LARGO * zoom)))
+        sistema_finestra(self.pannello.maniglia, ICONA, accanto(area, inizio_pagina(area, zoom), round(LARGO * zoom), round(SPAZIO * zoom)))
 
     def apri_studio(self):
         self.studio.aggancia(self.pannello.dialogo.occupata)
