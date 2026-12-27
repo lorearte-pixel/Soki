@@ -134,7 +134,7 @@ class Finestra:
 class App:
     def __init__(self):
         coordinate_vere()
-        self.uscendo, self.pezzo = False, None
+        self.uscendo, self.pezzo, self.letta = False, None, None  # letta: la pagina che il modello ha già in mente
         self.lavori = queue.Queue()  # i tasti rapidi lasciano qui le azioni, eseguite una alla volta
         self.pannello = Finestra(self, "studio", "Soki", width=LARGO, height=900, min_size=(400, 420), on_top=True)
         self.ritaglio = Finestra(self, "cattura", "Soki - Cattura", width=660, height=700, min_size=(480, 440), hidden=True)
@@ -168,14 +168,28 @@ class App:
                 self.avvisa(f"Errore imprevisto: {e!r}")
 
     def _segui(self):
-        """Controlla a che pagina si è. Legge solo il numero da Chrome: non usa il modello."""
+        """Controlla a che pagina si è, leggendo il numero da Chrome. Se ci si ferma, la fa leggere al modello in anticipo."""
+        prima, lettore = None, None
         while not self.fine.wait(1.5):
             if not self.pannello.dialogo.occupata:
                 try:
                     if self.studio.segui():
                         self.lavori.put(lambda: self.studio.mostra(self.pannello.dialogo))
+                    ora = (self.motore.server, self.studio.davanti)  # con il modello riacceso si rilegge
+                    if all(ora) and ora == prima and ora != self.letta and not (lettore and lettore.is_alive()):
+                        lettore = threading.Thread(target=self._anticipa, args=(ora,), daemon=True)
+                        lettore.start()
+                    prima = ora
                 except Exception:  # PDF chiuso o spostato: si riprova al giro dopo
                     pass
+
+    def _anticipa(self, ora):
+        try:
+            messaggi = self.studio.anticipo(self.pannello.dialogo)
+            if messaggi and self.motore.anticipa(messaggi, SISTEMA_STUDIO):
+                self.letta = ora
+        except Exception:  # è solo un anticipo: se il PDF non si legge, lo dirà la domanda
+            self.letta = ora
 
     def avvisa(self, testo):
         """Alla finestra che sta aspettando una risposta; a tutte e due se nessuna aspetta."""

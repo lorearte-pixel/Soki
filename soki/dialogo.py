@@ -32,14 +32,20 @@ class Dialogo:
         self.messaggi, self.immagine, self.occupata, self.ferma = [], None, False, threading.Event()
         self.blocco = threading.Lock()
 
-    def nuova_immagine(self, png, nota=None, voci=()):
+    def conversazione(self, immagine, testo, voci=()):
+        """I messaggi prima della prossima domanda. L'immagine sta in un messaggio suo, con ciò che la accompagna: così il modello
+        può leggerlo in anticipo, e quando arriva la domanda resta da leggere solo quella."""
+        messaggi = [{"role": "user", "content": contenuto(testo, immagine)}, {"role": "assistant", "content": "La vedo."}] if immagine else []
+        for v in voci:
+            messaggi += [{"role": "user", "content": contenuto(self.pronte.get(v["domanda"], v["domanda"]), v.get("ritaglio"))},
+                         {"role": "assistant", "content": v["risposta"]}]
+        return messaggi
+
+    def nuova_immagine(self, png, nota=None, voci=(), testo="Ecco l'immagine."):
         """Si riparte da un'immagine nuova, o da nessuna. Con una nota il testo di prima resta leggibile, senza viene tolto.
         `voci` sono le domande già fatte su questa immagine, da cui la conversazione riprende."""
-        self.messaggi, self.immagine, self.voci = [], immagine_url(png) if png else None, list(voci)
-        for v in self.voci:
-            self.messaggi += [{"role": "user", "content": contenuto(self.pronte.get(v["domanda"], v["domanda"]),
-                                                                    None if self.messaggi else self.immagine, v.get("ritaglio"))},
-                              {"role": "assistant", "content": v["risposta"]}]
+        self.immagine, self.voci = immagine_url(png) if png else None, list(voci)
+        self.messaggi = self.conversazione(self.immagine, testo, self.voci)
         self.invia("pulisci" if nota is None else "nota", nota)
 
     def chiedi(self, domanda, pulsante=False, meglio=False, ritaglio=None):
@@ -52,7 +58,7 @@ class Dialogo:
             if materiale is None:
                 return False
             testo = (materiale + "\n\nDOMANDA\n" if materiale else "") + (self.pronte[domanda] if pulsante else domanda)
-            nuovo = contenuto(testo, None if self.messaggi else self.immagine, ritaglio)
+            nuovo = contenuto(testo, ritaglio)
             self.occupata, self.ferma = True, threading.Event()
             self.verifica.set()  # una domanda nuova ha la precedenza sul controllo dei conti di prima
             self.verifica = threading.Event()

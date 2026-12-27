@@ -33,6 +33,9 @@ Le risposte sono divise in parti:
 "Pensaci di più" è più lento, utile per matematica e problemi difficili. "Interrogami" serve per ripassare, ma il commento alla
 tua risposta può sbagliare.
 
+Quando ti fermi un paio di secondi su una pagina di un PDF, Soki la fa già leggere al modello, insieme alle pagine vicine: se poi
+chiedi, la risposta comincia prima. Succede solo con llama.cpp acceso da Soki e finché il modello è libero.
+
 ### Controllo dei conti
 
 Dopo una risposta con dei calcoli, Soki li fa rifare a un programma di matematica ([SymPy](https://www.sympy.org)) e sotto scrive se

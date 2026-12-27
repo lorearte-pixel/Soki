@@ -45,7 +45,7 @@ def peso(contenuto):
 
 
 def accorcia(messaggi, limite):
-    """Se la conversazione è troppo lunga toglie gli scambi più vecchi, mai il primo (ha la pagina) né l'ultima domanda."""
+    """Se la conversazione è troppo lunga toglie gli scambi più vecchi, mai i primi due messaggi (la pagina) né l'ultima domanda."""
     messaggi = list(messaggi)
     while len(messaggi) > 3 and sum(peso(m["content"]) for m in messaggi) > limite:
         del messaggi[2:4]
@@ -185,6 +185,23 @@ class Motore:
             self._accendi()
             self.avviso("Sto guardando…")
             yield from self._manda(messaggi, ragionamento, ferma, sistema)
+
+    def anticipa(self, messaggi, sistema):
+        """Fa leggere al modello una conversazione prima che arrivi la domanda. Se è spento o occupato rinuncia: False, da riprovare."""
+        if not self.blocco.acquire(blocking=False):
+            return False
+        uso = self.uso
+        try:
+            if not self.server or not self.server.nostro:
+                return False
+            for _ in self._manda([*messaggi, {"role": "user", "content": "ciao"}], "veloce", threading.Event(), sistema, 1):
+                pass
+            return True
+        except Occupato:  # riprovare non serve: il motivo lo dirà la prossima domanda
+            return True
+        finally:
+            self.uso = uso  # sfogliare le slide non conta come usare il modello
+            self.blocco.release()
 
     def verifica(self, messaggi, ferma, sistema):
         """I conti dell'ultima risposta da rifare, scritti dal modello. Non lo accende apposta e non dà avvisi: è un di più."""

@@ -16,7 +16,7 @@ from soki.app import App, Ponte
 from soki.corso import Archivio, materiale, parole, percorso, pulisci
 from soki.dialogo import COPIA, Dialogo, contenuto, immagine_url
 from soki.motore import Motore, Occupato, accorcia, corpo, limite, pezzi, separa
-from soki.studio import altra_slide
+from soki.studio import Studio, altra_slide
 from soki.server import Server
 from soki.velo import rettangolo
 from soki.windows import accanto, campione, png
@@ -234,9 +234,10 @@ class Soki(unittest.TestCase):
         chiedi(COPIA, True)
         chiedi("e poi?", False, True)
         self.assertEqual(copiati, ["risposta"])
-        self.assertEqual([len(m) for m, _ in visti], [1, 3])
+        self.assertEqual([len(m) for m, _ in visti], [3, 5])  # prima l'immagine, da sola
         self.assertEqual([r for _, r in visti], ["veloce", "a_fondo"])
-        self.assertEqual(visti[0][0][0]["content"][1]["text"], "Trascrivi")
+        self.assertEqual(visti[0][0][2]["content"], "Trascrivi")
+        self.assertEqual(visti[1][0][:3], visti[0][0])
         self.assertIn(("domanda", {"testo": COPIA, "ritaglio": None}), eventi)
         self.assertEqual([(v["domanda"], v["risposta"]) for v in d.voci], [(COPIA, "risposta"), ("e poi?", "risposta")])
         # riprendendo da ciò che era salvato, il modello riceve la stessa conversazione
@@ -385,6 +386,45 @@ class Soki(unittest.TestCase):
         # senza slide si cerca ovunque, e una domanda che non c'entra non trova niente
         self.assertEqual([(p.documento.nome, p.numero) for p in a.collegate(None, "serie di Taylor")], [("Analisi/lezione1.pdf", 3)])
         self.assertEqual(a.collegate(None, "ricetta della carbonara"), [])
+
+    def test_slide_letta_in_anticipo_uguale_a_quella_della_domanda(self):
+        self.archivio(self.radice, Fisica={"a.pdf": ["Pendolo semplice equazione", "Pendolo smorzato attrito", "Serbatoio livello acqua",
+                                                     "Autovalori matrice", "Circuito elettrico resistenza"]})
+        file, visti, eventi = self.radice / "Fisica" / "a.pdf", [], []
+
+        class Finto:
+            def chiedi(self, messaggi, *a):
+                visti.append(messaggi)
+                yield "testo", "risposta [p. 1]"
+                yield "fine", "stop"
+        foto = png(1, 1, bytes(4))
+        with (patch.object(memoria, "MEMORIA", self.radice.parent / "m"), patch("soki.studio.immagine", lambda f, n: foto + bytes([n])),
+              patch("soki.studio.pdf_aperto", lambda *a: aperta), patch("soki.studio.memoria.impostazioni", lambda **k: {"cartella": str(self.radice)})):
+            studio = Studio(lambda n, v=None: eventi.append((n, v)))
+            studio.finestra = 1
+            d = Dialogo(Finto(), lambda *a: None, "s", (("Spiega", "Spiegami"),), lambda q: studio.guarda(d, q), None, studio.concluso)
+
+            def chiedi(*a):
+                studio.davanti = aperta
+                letti = studio.anticipo(d)
+                self.assertTrue(d.chiedi(*a))
+                fine = time.time() + 5
+                while d.occupata and time.time() < fine:
+                    time.sleep(0.01)
+                self.assertEqual(visti[-1][:-1], letti)
+                return visti[-1][-1]["content"]
+            aperta = (file, 2)
+            self.assertEqual(chiedi("Spiega", True), "Spiegami")
+            self.assertIn("[p. 1]", visti[-1][0]["content"][1]["text"])  # le pagine vicine stanno con la slide
+            self.assertIn("p. 1", studio.fonti["sigle"])
+            self.assertTrue(chiedi("e il circuito elettrico?").endswith("e il circuito elettrico?"))
+            aperta = (file, 4)
+            chiedi("Spiega", True)
+            aperta = (file, 2)  # si torna indietro: la conversazione riprende da ciò che era salvato
+            chiedi("ancora")
+            self.assertEqual(len(visti[-1]), 7)
+            studio.davanti = None
+            self.assertIsNone(studio.anticipo(d))
 
     def test_cartella_che_cambia(self):
         a = self.archivio(self.radice, Controlli={"uno.pdf": ["Pendolo semplice"]})
