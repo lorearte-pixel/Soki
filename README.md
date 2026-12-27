@@ -33,6 +33,15 @@ Le risposte sono divise in parti:
 "Pensaci di più" è più lento, utile per matematica e problemi difficili. "Interrogami" serve per ripassare, ma il commento alla
 tua risposta può sbagliare.
 
+### Controllo dei conti
+
+Dopo una risposta con dei calcoli, Soki li fa rifare a un programma di matematica ([SymPy](https://www.sympy.org)) e sotto scrive se
+tornano. Se uno non torna mostra il risultato giusto, e lo aggiunge anche agli appunti. Intanto puoi già fare un'altra domanda: il
+controllo si ferma e lascia il posto.
+
+Controlla al massimo sei conti, scelti e trascritti dal modello: **non** il ragionamento, né i conti che non elenca. Se non sa
+rifarne uno, non dice niente. Un "non torna" può anche essere un conto trascritto male: guarda i passaggi.
+
 ### Formule
 
 Un clic su una formula ne copia il LaTeX. Puoi scriverne anche tu, tra dollari: `$e^{At}$`. `Maiusc+Invio` va a capo.
@@ -64,7 +73,7 @@ da solo dei file aggiunti o tolti.
 ## Installazione
 
 Servono Windows 11, Python 3.14 e un modello che legga anche le immagini. Scegli uno dei due modi, poi avvia `Soki.cmd`: la
-prima volta scarica due componenti in `.venv`; poi internet non serve.
+prima volta scarica tre componenti in `.venv`; poi internet non serve.
 
 ### Con Ollama, LM Studio o simili
 
@@ -108,6 +117,7 @@ Provato con Qwen4 35B, una scheda da 12 GB e 32 GB di RAM: usa circa 18 GB di RA
 | `studio.py` | Che cosa si sta guardando, istruzioni di studio |
 | `corso.py` | Lettura da Chrome, testo dei PDF, ricerca delle pagine |
 | `memoria.py` | Conversazioni e appunti |
+| `conti.py` | Rifà i conti delle risposte |
 | `dialogo.py` | Domande e risposte, in comune tra le due finestre |
 | `motore.py` | Richieste al modello e risposte |
 | `server.py`, `config.py` | Dove gira il modello (acceso da Soki o da altri) e impostazioni |

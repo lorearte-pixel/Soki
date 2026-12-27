@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from soki import config, memoria
+from soki import config, conti, memoria
 from soki.app import App, Ponte
 from soki.corso import Archivio, materiale, parole, percorso, pulisci
 from soki.dialogo import COPIA, Dialogo, contenuto, immagine_url
@@ -246,6 +246,48 @@ class Soki(unittest.TestCase):
         self.assertFalse(d.chiedi("   "))
         self.assertFalse(d.chiedi("vuota"))
 
+    def test_conti_rifatti(self):
+        a = "Matrix([[1,2],[3,4]])"
+        casi = [(f"det({a})", "-2", True), (f"det({a})", "2", False), (f"eigenvals({a})", "[5.37,-0.37]", True), (f"eigenvals({a})", "[5.37,0.37]", False),
+                ("solve(lambda**2+3*lambda+2,lambda)", "[-1,-2]", True), ("solve(x**2-2*x+1,x)", "1", True), ("diff(t*exp(-2*t),t)", "exp(-2*t)*(1+2*t)", False),
+                ("integrate(2*x,x)", "x**2+3", True), ("integrate(2*x,x)", "x**3", False), ("gradi(atan(2))-360", "63.4", True), ("sqrt(2)", "1.41", True),
+                (f"{a}*Matrix([1,1])", "[3,7]", True), (f"{a}*Matrix([1,1])", "[7,3]", False), ("Matrix([[1,0],[0,1]])*Matrix([[a,1],[2,3]])", "Matrix([[a,1],[2,3])", True),
+                # di questi non si dice niente: non calcolano, non si capiscono, oppure non sono matematica
+                ("-2", "-2", None), ("9**9**9", "1", None), ("y = x", "x", None), ("__import__('os').getcwd()", "1", None), ("(1).__class__", "1", None)]
+        fatti = {f["cosa"]: f for f in conti.rifai([{"cosa": str(i), "calcolo": k, "scritto": s, "circa": False} for i, (k, s, _) in enumerate(casi)])}
+        for i, (calcolo, scritto, atteso) in enumerate(casi):
+            with self.subTest(calcolo=calcolo, scritto=scritto):
+                self.assertIs(fatti.get(str(i), {}).get("torna"), atteso)
+        self.assertEqual((fatti["1"]["scritto"], fatti["1"]["giusto"]), ("2", "-2"))
+        self.assertEqual(conti.leggi('```json\n{"conti": [{"cosa": "a", "calcolo": "1+1", "scritto": "2"}, {"cosa": 3}]}```')[0]["scritto"], "2")
+        self.assertEqual((conti.leggi("niente"), conti.leggi('{"conti": 5}'), conti.rifai([])), ([], [], []))
+        self.assertEqual([conti.possibili(x) for x in ("$\\det A = -2$", "circa: $\\omega \\approx 3$", "Il sistema è lineare.")], [True, True, False])
+
+    def test_conti_controllati_dopo_la_risposta(self):
+        class Finto:
+            def chiedi(self, *a):
+                yield "testo", "fa $1+1=3$"
+                yield "fine", "stop"
+
+            def verifica(self, messaggi, ferma, sistema):
+                visti.append(messaggi[-1]["content"])
+                if len(visti) == 1:
+                    inizio.set()
+                    ferma.wait(5)  # una domanda nuova deve interromperlo
+                return [] if ferma.is_set() else [{"cosa": "somma", "calcolo": "1+1", "scritto": "3"}]
+        visti, eventi, tenuti, inizio = [], [], [], threading.Event()
+        d = Dialogo(Finto(), lambda n, v=None: eventi.append((n, v)), "s", (), lambda _: "", None, contati=lambda *a: tenuti.append(a))
+        self.assertTrue(d.chiedi("uno"))
+        self.assertTrue(inizio.wait(5))
+        self.assertFalse(d.occupata)  # intanto si può già chiedere altro
+        self.assertTrue(d.chiedi("due"))
+        fine = time.time() + 10
+        while not tenuti and time.time() < fine:
+            time.sleep(0.01)
+        self.assertEqual(visti, ["fa $1+1=3$"] * 2)
+        self.assertEqual(tenuti, [(d.voci[1]["id"], [{"cosa": "somma", "torna": False, "scritto": "3", "giusto": "2"}])])
+        self.assertIn(("conti", {"id": d.voci[0]["id"], "conti": []}), eventi)
+
     def test_conversazione_lunga_perde_solo_gli_scambi_vecchi(self):
         foto = immagine_url(png(28, 28, bytes(28 * 28 * 4)))  # pesa 3
         m = [{"role": "user", "content": contenuto("x" * 47, foto)}]
@@ -257,7 +299,8 @@ class Soki(unittest.TestCase):
     def test_memoria_e_appunti(self):
         foto = immagine_url(png(1, 1, bytes(4)))
         voce = {"id": "a1", "domanda": "Perché?", "risposta": "IN PIÙ\nVedi [p. 2, B p. 3] e [p. 9]: $x$", "ritaglio": foto,
-                "fonti": {"documenti": ["a b.pdf", "due.pdf"], "sigle": ["p. 2", "B p. 3"]}}
+                "fonti": {"documenti": ["a b.pdf", "due.pdf"], "sigle": ["p. 2", "B p. 3"]},
+                "conti": [{"cosa": "somma", "torna": False, "scritto": "3", "giusto": "2"}, {"cosa": "altro", "torna": True, "scritto": "1", "giusto": "1"}]}
         with tempfile.TemporaryDirectory() as t, patch.object(memoria, "MEMORIA", Path(t, "m")), patch.object(memoria, "APPUNTI", Path(t, "a")):
             chiave = memoria.impronta("A.pdf", 2, "testo")
             self.assertEqual(chiave, memoria.impronta("a.PDF", 2, "testo"))
@@ -275,6 +318,8 @@ class Soki(unittest.TestCase):
             self.assertEqual((testo.count("# Corso\n"), testo.count("**Perché?**")), (1, 2))
             self.assertIn("[p. 2](file:///C:/x/a%20b.pdf#page=2), [due, p. 3](file:///C:/x/due.pdf#page=3)", testo)
             self.assertIn("[p. 9?]", testo)
+            self.assertIn("un conto non torna.** somma: sopra c'è $3$, rifacendolo viene $2$", testo)
+            self.assertNotIn("altro", testo)
             self.assertTrue(Path(t, "a", "immagini", "a1.png").exists())
             self.assertNotIn("@", memoria.pagina_appunti("Corso").read_text(encoding="utf-8").replace("@media", ""))
 

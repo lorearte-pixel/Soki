@@ -143,7 +143,7 @@ class App:
         self.ritaglio.dialogo = Dialogo(self.motore, self.ritaglio.invia, SISTEMA, PRONTE, self._pronta, negli_appunti)
         self.studio = Studio(self.pannello.invia)
         self.pannello.dialogo = Dialogo(self.motore, self.pannello.invia, SISTEMA_STUDIO, PRONTE_STUDIO,
-                                        lambda d: self.studio.guarda(self.pannello.dialogo, d), negli_appunti, self.studio.concluso)
+                                        lambda d: self.studio.guarda(self.pannello.dialogo, d), negli_appunti, self.studio.concluso, self.studio.contati)
         self.pannello.web.events.closed += self.esci
         self.ritaglio.web.events.closing += self._nascondi_cattura
 
@@ -277,6 +277,7 @@ class App:
         if self.ritaglio.dialogo.occupata or self.pannello.dialogo.occupata:
             self.avvisa("Sto rispondendo: premi prima Ferma.")
         else:
+            self.pannello.dialogo.verifica.set()
             threading.Thread(target=self.motore.spegni, daemon=True).start()
 
     def esci(self):
@@ -284,6 +285,7 @@ class App:
         self.fine.set()
         for f in (self.ritaglio, self.pannello):
             f.dialogo.ferma.set()
+            f.dialogo.verifica.set()
         self.motore.chiudi()
         self.lavori.put(lambda: None)
         threading.Thread(target=self.ritaglio.web.destroy, daemon=True).start()

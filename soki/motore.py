@@ -9,7 +9,7 @@ import threading
 import time
 from urllib.parse import urlsplit
 
-from . import config
+from . import config, conti
 from .server import NonParte, scegli
 
 FORMULE = r"""Scrivi ogni formula e ogni simbolo matematico in LaTeX: $...$ dentro una frase, $$...$$ su una riga a parte per i passaggi importanti.
@@ -186,11 +186,22 @@ class Motore:
             self.avviso("Sto guardando…")
             yield from self._manda(messaggi, ragionamento, ferma, sistema)
 
-    def _manda(self, messaggi, ragionamento, ferma, sistema, massimo=None):
+    def verifica(self, messaggi, ferma, sistema):
+        """I conti dell'ultima risposta da rifare, scritti dal modello. Non lo accende apposta e non dà avvisi: è un di più."""
+        with self.blocco:
+            if not self.server or ferma.is_set():
+                return []
+            richiesta = [*messaggi, {"role": "user", "content": conti.RICHIESTA}]
+            testo = "".join(p for tipo, p in self._manda(richiesta, "veloce", ferma, sistema, altro={"response_format": conti.FORMATO, "temperature": 0})
+                            if tipo == "testo")
+        return [] if ferma.is_set() else conti.leggi(testo)
+
+    def _manda(self, messaggi, ragionamento, ferma, sistema, massimo=None, altro=None):
         self.uso, server = time.monotonic(), self.server
         dati = corpo(server.config, server.modello, messaggi, ragionamento, sistema)
         if massimo:
             dati["max_tokens"] = massimo
+        dati.update(altro or {})
         dove = urlsplit(server.indirizzo)
         rete = (http.client.HTTPSConnection if dove.scheme == "https" else http.client.HTTPConnection)(dove.netloc, timeout=180)
         try:

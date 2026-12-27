@@ -43,6 +43,26 @@ function fumetto(t, ritaglio) {
 
 function segna(b) { b.textContent = "Negli appunti ✓"; b.disabled = true; }
 
+// I conti rifatti da un programma di matematica. Con null il controllo è in corso.
+function mostraConti(id, conti) {
+  const b = document.querySelector(`[data-voce="${id}"]`);
+  if (!b) return;
+  b.parentElement.querySelector(".conti")?.remove();
+  if (!conti) { b.after(nodo("span", "conti attesa", "Controllo i conti…")); return; }
+  if (!conti.length) return;
+  const no = conti.filter((c) => !c.torna).length, n = conti.length;
+  const d = nodo("details", no ? "conti sbagliati" : "conti giusti");
+  d.append(nodo("summary", "", no ? (no === 1 ? "⚠ Un conto non torna" : `⚠ ${no} conti non tornano`)
+    : n === 1 ? "✓ Un conto rifatto: torna" : `✓ ${n} conti rifatti: tornano`));
+  for (const c of [...conti].sort((x, y) => x.torna - y.torna)) {
+    disegna(d.appendChild(nodo("div", c.torna ? "torna" : "")), c.torna ? `✓ ${c.cosa}: $${c.giusto}$`
+      : `✗ ${c.cosa}: qui sopra c'è $${c.scritto}$, rifacendo il conto viene $${c.giusto}$`, false);
+  }
+  d.append(nodo("div", "tenue", "Rifatti da un programma di matematica. Il ragionamento e i conti non elencati non sono controllati."));
+  d.open = no > 0;
+  b.after(d);
+}
+
 function barra(id, salvata) {
   if (!document.body.classList.contains("studio")) return;
   const b = $("testo").appendChild(nodo("div", "sotto-risposta")).appendChild(nodo("button", "", "Salva negli appunti"));
@@ -62,12 +82,14 @@ const azioni = {
       fonti = v.fonti;
       disegna($("testo").appendChild(nodo("div", "risposta")), v.risposta, false);
       barra(v.id, v.salvata);
+      if (v.conti) mostraConti(v.id, v.conti);
     }
     fonti = adesso;
     $("ricomincia").hidden = !voci.length;
     $("testo").scrollTop = $("testo").scrollHeight;
   },
   voce: (id) => { barra(id, false); $("ricomincia").hidden = false; },
+  conti: (c) => mostraConti(c.id, c.conti),
   salvata: (id) => { const b = document.querySelector(`[data-voce="${id}"]`); if (b) segna(b); },
   altrove: (a) => {
     $("altrove").hidden = !a;
@@ -102,7 +124,7 @@ function ricevi(eventi) {
   const inFondo = t.scrollHeight - t.scrollTop - t.clientHeight < 40;
   for (const [nome, dato] of eventi) azioni[nome](dato);
   // Chi è risalito a rileggere resta dov'è.
-  if (inFondo && eventi.some(([n]) => n === "pezzo" || n === "occupata")) t.scrollTop = t.scrollHeight;
+  if (inFondo && eventi.some(([n]) => n === "pezzo" || n === "occupata" || n === "conti")) t.scrollTop = t.scrollHeight;
 }
 
 function anteprimaFormula() {

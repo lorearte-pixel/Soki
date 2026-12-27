@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+import threading
 import time
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from .config import RADICE
 MEMORIA = RADICE / "memoria"
 APPUNTI = Path.home() / "Soki"  # non in Documenti: spesso è dentro OneDrive, e qui resta tutto sul PC
 WEB = Path(__file__).parent / "web"
+_scrive = threading.Lock()  # i conti si salvano mentre può arrivare un'altra risposta
 RIMANDO = re.compile(r"\[(?:[A-Z] )?pp?\. ?\d[^\[\]\n]{0,60}\]")
 
 
@@ -28,10 +30,11 @@ def leggi(chiave):
 
 
 def scrivi(chiave, nome, numero, voci):
-    MEMORIA.mkdir(exist_ok=True)
-    nuovo = MEMORIA / f"{chiave}.tmp"  # prima si scrive a parte: un'interruzione non rovina ciò che c'era
-    nuovo.write_text(json.dumps({"file": nome, "pagina": numero, "voci": voci}, ensure_ascii=False), encoding="utf-8")
-    os.replace(nuovo, MEMORIA / f"{chiave}.json")
+    with _scrive:
+        MEMORIA.mkdir(exist_ok=True)
+        nuovo = MEMORIA / f"{chiave}.tmp"  # prima si scrive a parte: un'interruzione non rovina ciò che c'era
+        nuovo.write_text(json.dumps({"file": nome, "pagina": numero, "voci": voci}, ensure_ascii=False), encoding="utf-8")
+        os.replace(nuovo, MEMORIA / f"{chiave}.json")
 
 
 def dimentica(chiave):
@@ -85,7 +88,11 @@ def salva_appunto(corso, voce, titolo, origine=None, file=None):
         immagini.mkdir(exist_ok=True)
         (immagini / f"{voce['id']}.png").write_bytes(base64.b64decode(voce["ritaglio"].split(",", 1)[1]))
         righe += [f"![Ritaglio](immagini/{voce['id']}.png)", ""]
-    righe += [collega(voce["risposta"].strip(), voce["fonti"], file or {}), "", "---", ""]
+    righe += [collega(voce["risposta"].strip(), voce["fonti"], file or {}), ""]
+    for c in voce.get("conti", []):
+        if not c["torna"]:
+            righe += [f"**Attenzione, un conto non torna.** {c['cosa']}: sopra c'è ${c['scritto']}$, rifacendolo viene ${c['giusto']}$.", ""]
+    righe += ["---", ""]
     dove = APPUNTI / f"{corso}.md"
     nuovo = not dove.exists()
     with dove.open("a", encoding="utf-8", newline="\n") as f:

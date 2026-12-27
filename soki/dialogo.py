@@ -3,6 +3,7 @@ import base64
 import threading
 import time
 
+from . import conti
 from .motore import Occupato
 
 COPIA = "Copia il testo"  # questa risposta finisce anche negli appunti
@@ -21,9 +22,11 @@ def contenuto(testo, *immagini):
 class Dialogo:
     """`invia(nome, dato)` manda gli eventi alla pagina. `prepara(domanda)` precede ogni domanda: restituisce il materiale
     da aggiungere, anche vuoto, oppure None se non c'è niente da guardare. Per i pulsanti la domanda è vuota.
-    `concluso(voce, voci)` riceve ogni domanda con la sua risposta: serve a chi le vuole conservare."""
+    `concluso(voce, voci)` riceve ogni domanda con la sua risposta: serve a chi le vuole conservare.
+    `contati(id, conti)`, se c'è, riceve i conti rifatti di una risposta: si rifanno dopo, senza far aspettare."""
 
-    def __init__(self, motore, invia, sistema, pronte, prepara, copia, concluso=lambda voce, voci: None):
+    def __init__(self, motore, invia, sistema, pronte, prepara, copia, concluso=lambda voce, voci: None, contati=None):
+        self.contati, self.verifica = contati, threading.Event()
         self.motore, self.invia, self.sistema, self.pronte = motore, invia, sistema, dict(pronte)
         self.prepara, self.copia, self.concluso, self.voci = prepara, copia, concluso, []
         self.messaggi, self.immagine, self.occupata, self.ferma = [], None, False, threading.Event()
@@ -51,14 +54,16 @@ class Dialogo:
             testo = (materiale + "\n\nDOMANDA\n" if materiale else "") + (self.pronte[domanda] if pulsante else domanda)
             nuovo = contenuto(testo, None if self.messaggi else self.immagine, ritaglio)
             self.occupata, self.ferma = True, threading.Event()
+            self.verifica.set()  # una domanda nuova ha la precedenza sul controllo dei conti di prima
+            self.verifica = threading.Event()
         self.invia("occupata", True)
         self.invia("domanda", {"testo": domanda, "ritaglio": ritaglio})
         threading.Thread(target=self._rispondi, daemon=True, args=(
             [*self.messaggi, {"role": "user", "content": nuovo}], "a_fondo" if meglio else "veloce", self.ferma,
-            pulsante and domanda == COPIA, {"id": f"{time.time_ns():x}", "domanda": domanda, "ritaglio": ritaglio})).start()
+            pulsante and domanda == COPIA, {"id": f"{time.time_ns():x}", "domanda": domanda, "ritaglio": ritaglio}, self.verifica)).start()
         return True
 
-    def _rispondi(self, messaggi, ragionamento, ferma, da_copiare, voce):
+    def _rispondi(self, messaggi, ragionamento, ferma, da_copiare, voce, verifica):
         testo, motivo, errore = "", None, None
         try:
             for tipo, pezzo in self.motore.chiedi(messaggi, ragionamento, ferma, self.sistema):
@@ -88,3 +93,16 @@ class Dialogo:
                                        else "Puoi continuare a chiedere."))
         self.occupata = False
         self.invia("occupata", False)
+        if self.contati and motivo == "stop" and conti.possibili(testo):
+            self._ricontrolla([*messaggi, {"role": "assistant", "content": testo}], voce["id"], verifica)
+
+    def _ricontrolla(self, messaggi, codice, verifica):
+        self.invia("conti", {"id": codice, "conti": None})
+        fatti = []
+        try:
+            fatti = conti.rifai(self.motore.verifica(messaggi, verifica, self.sistema))
+            if fatti and not verifica.is_set():
+                self.contati(codice, fatti)
+        except Exception:  # è un di più: se non riesce, la risposta resta com'era
+            pass
+        self.invia("conti", {"id": codice, "conti": fatti})

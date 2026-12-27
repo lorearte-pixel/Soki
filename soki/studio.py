@@ -241,11 +241,22 @@ class Studio:
         if ora:
             memoria.scrivi(ora["impronta"], ora["file"].name, ora["numero"], voci)
 
+    def contati(self, codice, conti):
+        """I conti rifatti si conservano con la loro risposta, se nel frattempo non è stata cancellata."""
+        voce, voci, ora = self.salvabili.get(codice, (None, None, None))
+        if voce:
+            voce["conti"] = conti
+            if ora:
+                memoria.scrivi(ora["impronta"], ora["file"].name, ora["numero"], voci)
+
     def ricomincia(self, dialogo):
         """Dimentica la conversazione di questa pagina. Gli appunti salvati restano."""
         with dialogo.blocco:
             if dialogo.occupata:
                 return
+            dialogo.verifica.set()
+            for v in dialogo.voci:
+                self.salvabili.pop(v["id"], None)
             if self.pagina_ora:
                 memoria.dimentica(self.pagina_ora["impronta"])
             self.vista, dialogo.messaggi, dialogo.voci = None, [], []
