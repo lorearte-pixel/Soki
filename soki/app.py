@@ -187,7 +187,7 @@ class App:
                 self.avvisa(f"Errore imprevisto: {e!r}")
 
     def _segui(self):
-        """Controlla a che pagina si è, leggendo il numero da Chrome. Se ci si ferma, la fa leggere al modello in anticipo."""
+        """Controlla a che pagina si è, leggendo il numero dal browser. Se ci si ferma, la fa leggere al modello in anticipo."""
         prima, lettore = None, None
         while not self.fine.wait(1.5):
             if not self.pannello.dialogo.occupata:
@@ -339,7 +339,7 @@ def main():
     try:
         app = App()
         webview.start(app.avvia)
-        if app.seguace.is_alive():  # uscire mentre legge da Chrome farebbe chiudere male il programma
+        if app.seguace.is_alive():  # uscire mentre legge dal browser farebbe chiudere male il programma
             app.seguace.join(5)
     except Exception as e:
         ctypes.windll.user32.MessageBoxW(None, repr(e), "Soki", 0x10)

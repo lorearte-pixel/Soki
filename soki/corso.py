@@ -1,4 +1,4 @@
-"""Il PDF aperto in Chrome: quale file, a che pagina, e quali altre pagine del corso c'entrano. Tutto in locale."""
+"""Il PDF aperto nel browser: quale file, a che pagina, e quali altre pagine del corso c'entrano. Tutto in locale."""
 import math
 import re
 import threading
@@ -24,7 +24,7 @@ una uno viene dice dire dove parla parlato significa spiega spiegami spiegato tr
 _pdfium = threading.Lock()  # pdfium non si può usare da due thread insieme
 
 
-# --- Chrome ---
+# --- browser ---
 
 def percorso(indirizzo):
     """Il file PDF di un indirizzo file:///, oppure None (pagine web, PDF in rete, altri file)."""
@@ -34,8 +34,15 @@ def percorso(indirizzo):
     return Path(url2pathname(("//" + parti.netloc if parti.netloc else "") + parti.path))
 
 
+def posizione(accanto):
+    """Se un PDF ha una numerazione sua, Firefox nel campo della pagina mette quella e accanto la posizione: "(20 di 42)" è "20"."""
+    numeri = re.findall(r"\d+", accanto) if accanto.startswith("(") else []
+    return min(numeri, key=int) if len(numeri) == 2 else None
+
+
 def pdf_aperto(finestra, attesa=2.0):
-    """(file, pagina) del PDF nella scheda in vista, letti dalla finestra del browser. None se non è un PDF del computer."""
+    """(file, pagina) del PDF nella scheda in vista, letti dalla finestra del browser. None se non è un PDF del computer.
+    Funziona con Firefox e con i browser della famiglia di Chrome: Edge e, non provati, Brave, Opera, Vivaldi."""
     import sys
 
     import clr
@@ -44,20 +51,35 @@ def pdf_aperto(finestra, attesa=2.0):
     clr.AddReference("UIAutomationClient")
     clr.AddReference("UIAutomationTypes")
     from System import IntPtr
-    from System.Windows.Automation import AutomationElement as E, PropertyCondition, TreeScope, ValuePattern
+    from System.Windows.Automation import AutomationElement as E, ControlType, PropertyCondition, PropertyConditionFlags, TreeScope, TreeWalker, ValuePattern
 
-    def valori(nome):
-        trovati = radice.FindAll(TreeScope.Descendants, PropertyCondition(E.AutomationIdProperty, nome))
-        return [t.GetCurrentPattern(ValuePattern.Pattern).Current.Value for t in trovati]
+    def cerca(condizione):
+        return radice.FindAll(TreeScope.Descendants, condizione)
+
+    def chiamati(nome):
+        return cerca(PropertyCondition(E.AutomationIdProperty, nome, PropertyConditionFlags.IgnoreCase))  # Edge scrive "pageselector"
+
+    def valori(elementi):
+        return [t.GetCurrentPattern(ValuePattern.Pattern).Current.Value for t in elementi]
     fine = time.time() + attesa
-    while True:  # la prima volta Chrome impiega un attimo a descrivere la pagina
+    while True:  # la prima volta il browser impiega un attimo a descrivere la pagina
         try:
             radice = E.FromHandle(IntPtr(finestra))
-            if not radice.Current.ClassName.startswith("Chrome_WidgetWin"):
+            classe = radice.Current.ClassName
+            if classe.startswith("Chrome_WidgetWin"):
+                indirizzi, numeri = valori(chiamati("RootWebArea")), valori(chiamati("pageSelector"))
+            elif classe == "MozillaWindowClass":
+                # Firefox descrive anche le schede dietro: contano solo gli elementi in vista
+                documenti, campi = ([e for e in trovati if not e.Current.IsOffscreen] for trovati in (
+                    cerca(PropertyCondition(E.ControlTypeProperty, ControlType.Document)), chiamati("pageNumber")))
+                indirizzi = valori(documenti)
+                numeri = [posizione(vicino.Current.Name) for vicino in map(TreeWalker.ControlViewWalker.GetNextSibling, campi) if vicino]
+                numeri = [n for n in numeri if n] or valori(campi)
+            else:
                 return None
-            indirizzi = [v for v in valori("RootWebArea") if v]
+            indirizzi = [v for v in indirizzi if v]
             file = next(filter(None, map(percorso, indirizzi)), None)
-            pagina = next((int(v) for v in valori("pageSelector") if v.strip().isdigit()), None)
+            pagina = next((int(v) for v in numeri if v.strip().isdigit()), None)
             if file and pagina and file.is_file():
                 return file, pagina
             if indirizzi and not file:

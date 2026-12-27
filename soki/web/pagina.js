@@ -183,7 +183,7 @@ function ramo(dove, file, percorso, aperto) {
   }
   for (const nome of qui.sort(inOrdine)) {
     const b = dove.appendChild(nodo("button", percorso + nome === aperto ? "foglia aperta" : "foglia", nome.replace(/\.pdf$/i, "")));
-    b.title = percorso + nome === aperto ? "È quello che stai guardando" : "Apri in Chrome";
+    b.title = percorso + nome === aperto ? "È quello che stai guardando" : "Apri nel browser";
     b.onclick = () => { $("albero").hidePopover(); api.apri(percorso + nome, null); };
   }
 }
@@ -416,7 +416,7 @@ window.addEventListener("pywebviewready", async () => {
   preparaEvidenzia();
   const ora = new Date().getHours();
   $("benvenuto").children[1].textContent = ora < 5 || ora > 17 ? "Buonasera" : ora < 13 ? "Buongiorno" : "Buon pomeriggio";
-  $("benvenuto").lastChild.textContent = c.tipo === "cattura" ? "Cattura una zona dello schermo e chiedimi che cosa vuoi sapere." : "Apri una slide in Chrome e chiedi.";
+  $("benvenuto").lastChild.textContent = c.tipo === "cattura" ? "Cattura una zona dello schermo e chiedimi che cosa vuoi sapere." : "Apri una slide nel browser e chiedi.";
   $("spegni").hidden = !c.spegnibile;
   if (c.tipo === "cattura") {  // qui catturare è l'azione principale: sta fuori dal menu
     $("altro").before($("cattura"));

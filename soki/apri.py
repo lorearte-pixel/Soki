@@ -1,16 +1,16 @@
-"""«Aprimi la lezione sulla stabilità»: il modello sceglie un PDF da un elenco, Soki controlla e lo apre in Chrome."""
+"""«Aprimi la lezione sulla stabilità»: il modello sceglie un PDF da un elenco, Soki controlla e lo apre nel browser predefinito."""
+import ctypes
 import json
 import os
 import re
 import subprocess
-import winreg
 
 from .corso import parole
 
 QUANTI, LUNGO = 60, 7000  # PDF da elencare al modello, e caratteri dell'elenco
 MASSIMO = 4  # scelte da proporre quando la richiesta è ambigua
 VERBO = r"\b(?:ri)?apri(?:re|resti|r)?(?:mi|ti|ci|me)?(?:l[oaie])?\b"
-COSA = r"\b(?:pdf|file|slides?|lezion[ei]|dispens[ae]|pagin[ae]|capitol[oi]|parte|appunti|documento|chrome)\b"
+COSA = r"\b(?:pdf|file|slides?|lezion[ei]|dispens[ae]|pagin[ae]|capitol[oi]|parte|appunti|documento|browser|chrome|firefox|edge)\b"
 SISTEMA = """Lo studente può chiederti di aprire uno dei suoi PDF. Ricevi l'elenco dei PDF, a volte alcune pagine che parlano di
 ciò che chiede, e la sua richiesta. Rispondi solo in JSON:
 - "apri": true se chiede di aprire un PDF o una pagina; false se è una domanda di altro tipo, per esempio "come si apre un file in C?"
@@ -85,21 +85,16 @@ def leggi(testo, documenti):
     return buone[:MASSIMO]
 
 
-def chrome():
-    """Dove si trova Chrome, o None."""
-    for radice in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
-        try:
-            file = winreg.QueryValue(radice, r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe").strip('"')
-        except OSError:
-            continue
-        if os.path.isfile(file):
-            return file
-    return None
+def browser():
+    """Il programma con cui Windows apre le pagine web, cioè il browser predefinito, o None. Riletto ogni volta: può cambiare."""
+    file, lungo = ctypes.create_unicode_buffer(1024), ctypes.c_ulong(1024)
+    esito = ctypes.windll.shlwapi.AssocQueryStringW(0, 2, "https", "open", file, ctypes.byref(lungo))  # 2: il file .exe
+    return file.value if esito == 0 and os.path.isfile(file.value) else None
 
 
-def in_chrome(file, pagina=None):
-    """Apre il PDF in una scheda nuova. Senza Chrome usa il programma predefinito, che non sa andare alla pagina."""
-    programma = chrome()
+def nel_browser(file, pagina=None):
+    """Apre il PDF in una scheda nuova. Senza browser usa il programma predefinito dei PDF, che non sa andare alla pagina."""
+    programma = browser()
     if programma:
         subprocess.Popen([programma, file.as_uri() + (f"#page={pagina}" if pagina else "")])
     else:

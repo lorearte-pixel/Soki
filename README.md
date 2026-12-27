@@ -14,7 +14,7 @@ domande e appunti non escono dal computer.
 
 ## Come si usa
 
-1. Avvia `Soki.cmd` e apri un PDF in Chrome: il pannello si aggancia da solo. Il modello si accende intanto, in circa mezzo minuto. Con altri programmi premi `Ctrl+Alt+S`.
+1. Avvia `Soki.cmd` e apri un PDF nel browser: il pannello si aggancia da solo. Il modello si accende intanto, in circa mezzo minuto. Con altri programmi premi `Ctrl+Alt+S`.
 2. Premi un pulsante o scrivi una domanda. I pulsanti spuntano quando porti il mouse in basso o clicchi nel campo vuoto; spariscono appena scrivi, o con Esc. A ogni domanda Soki guarda la pagina che c'è in quel momento.
 
 | Tasto | Che cosa fa |
@@ -67,7 +67,7 @@ Un clic su una formula ne copia il LaTeX. Puoi scriverne anche tu, tra dollari: 
 Con "Cartella" scegli una volta sola dove tieni i PDF, con una sottocartella per corso. Soki può consultarli tutti e si accorge
 da solo dei file aggiunti o tolti.
 
-Poi lo stesso pulsante apre l'albero delle cartelle: un clic su un PDF lo apre in Chrome, quello che stai guardando è in verde. In
+Poi lo stesso pulsante apre l'albero delle cartelle: un clic su un PDF lo apre nel browser predefinito, quello che stai guardando è in verde. In
 fondo c'è "Cambia cartella".
 
 - Le pagine del corso aperto hanno la precedenza. Quelle degli altri corsi entrano solo se rispondono meglio alla domanda
@@ -79,8 +79,8 @@ fondo c'è "Cambia cartella".
 ### Aprire un PDF
 
 Scrivi per esempio "aprimi la lezione su RMI", "apri la parte 5 a pagina 12" o "apri la pagina che spiega il luogo delle radici". Il
-modello sceglie tra i PDF della cartella e Soki lo apre in una scheda di Chrome; poi il pannello passa a quella pagina. Se vanno bene
-più PDF, ti chiede quale. Senza Chrome si apre con il programma predefinito, dall'inizio.
+modello sceglie tra i PDF della cartella e Soki lo apre in una scheda del browser predefinito di Windows; poi il pannello passa a quella pagina. Se vanno bene
+più PDF, ti chiede quale. Per usarne un altro cambialo nelle Impostazioni di Windows: vale subito.
 
 ### Memoria e appunti
 
@@ -91,9 +91,10 @@ più PDF, ti chiede quale. Senza Chrome si apre con il programma predefinito, da
 
 ### Limiti
 
-- Pagina e file si leggono da Chrome solo per i PDF salvati sul computer. Per quelli aperti da internet, o in altri programmi,
+- Pagina e file si leggono dal browser solo per i PDF salvati sul computer. Provato con Chrome, Edge e Firefox; quelli derivati da
+  Chrome, come Brave, Opera e Vivaldi, dovrebbero funzionare. Per i PDF aperti da internet, o in altri programmi,
   Soki vede soltanto lo schermo e non ricorda la conversazione.
-- Il numero di pagina è quello di Chrome, non quello stampato sulla slide.
+- Il numero di pagina è la posizione nel PDF, non quello stampato sulla slide.
 
 ## Installazione
 
@@ -142,7 +143,7 @@ Provato con Qwen4 35B, una scheda da 12 GB e 32 GB di RAM: usa circa 18 GB di RA
 |---|---|
 | `app.py` | Finestre, tasti rapidi, avvio |
 | `studio.py` | Che cosa si sta guardando, istruzioni di studio |
-| `corso.py` | Lettura da Chrome, testo dei PDF, ricerca delle pagine |
+| `corso.py` | Lettura dal browser, testo dei PDF, ricerca delle pagine |
 | `memoria.py` | Conversazioni e appunti |
 | `apri.py` | Sceglie e apre un PDF su richiesta |
 | `conti.py` | Rifà i conti delle risposte |

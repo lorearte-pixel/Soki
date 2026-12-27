@@ -79,7 +79,7 @@ class Studio:
         self.fonti, self.pagina_ora, self.salvabili = NESSUNA, None, {}
         self.davanti = None  # (file, pagina) che si vede adesso, anche senza averne chiesto niente
 
-        self.atteso = None  # (file, pagina, scadenza) appena aperto da Soki: quando compare in Chrome il pannello ci va da solo
+        self.atteso = None  # (file, pagina, scadenza) appena aperto da Soki: quando compare nel browser il pannello ci va da solo
 
     def aggancia(self, occupata=False):
         """Dal tasto rapido: segue la finestra in uso. Durante una risposta non cambia."""
@@ -289,12 +289,12 @@ class Studio:
         return True
 
     def apri_pdf(self, nome, pagina=None):
-        """Apre in Chrome un PDF già conosciuto. Il pannello lo segue appena compare."""
+        """Apre nel browser un PDF già conosciuto. Il pannello lo segue appena compare."""
         file = self.noti.get(nome)
         if not file or not file.is_file():
             self.invia("stato", f"Non trovo più {nome}.")
             return
-        apri.in_chrome(file, pagina)
+        apri.nel_browser(file, pagina)
         self.atteso = file, pagina, time.monotonic() + 15
         self.invia("stato", f"Aperto: {file.stem}" + (f", p. {pagina}." if pagina else "."))
 
