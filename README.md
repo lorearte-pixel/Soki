@@ -64,7 +64,10 @@ cambi corso. Un pallino dorato segna ciò che hai corretto tu.
 Se un PDF cambia nome o acquista slide, le correzioni restano. Le slide nuove in mezzo a una parte entrano in quella parte, le altre
 in "Da assegnare". Le raccolte di domande restano fuori, ma si possono aggiungere.
 
-Per ora Soki non crea la mappa da solo: un corso senza mappa lo dice.
+Se un corso non ha ancora una mappa, "Crea la mappa" la fa fare a Soki: legge i PDF, li divide in parti e le raccoglie in argomenti. Ci
+mette circa un minuto ogni 90 slide. Intanto puoi chiudere la mappa e fare domande: passano davanti. **È un punto di partenza da
+correggere**: qualche parte può essere troppo grande o cominciare una slide prima o dopo. Lascia fuori temi d'esame e progetti, e non vede
+le pagine senza testo, come le scansioni. Se un corso ha già una mappa, non la rifà.
 
 ### Simula l'orale
 
@@ -147,7 +150,7 @@ Copia `config.example.json` in `config.json` e scrivi dove si trovano `llama-ser
 ([llama.cpp](https://github.com/ggml-org/llama.cpp)), il modello (`modello`) e il suo file `mmproj` (`occhi`). Il
 modello si accende con Soki e si spegne quando lo chiudi; per farlo spegnere anche dopo un po' senza domande scrivi i minuti in
 `minuti_fermo` (0: mai). `argomenti` sono opzioni in più per `llama-server`: quelle dell'esempio sono per Qwen4, con un
-altro modello parti da `[]`. `--spec-type draft-mtp` fa scrivere più in fretta i modelli che hanno lo strato MTP, come Qwen4.
+altro modello parti da `[]`. `-ub 2048 -b 2048` lascia più memoria video al modello: su una scheda da 12 GB scrive circa l'8% più in fretta. `--spec-type draft-mtp` fa scrivere più in fretta i modelli che hanno lo strato MTP, come Qwen4.
 `contesto` è quanto il modello tiene a mente: a 32768 risposte e ragionamenti lunghi non si interrompono; se la scheda è piena
 abbassalo. Soki non parte se un altro `llama-server` è acceso.
 
@@ -177,9 +180,11 @@ Provato con Qwen4 35B, una scheda da 12 GB e 32 GB di RAM: usa circa 18 GB di RA
 | `conti.py` | Rifà i conti delle risposte |
 | `ripasso.py` | Domande da rivedere, a distanza di giorni |
 | `mappa.py` | La mappa di un corso: argomenti, parti, slide e correzioni |
+| `traccia.py` | Crea la mappa con il modello |
 | `orale.py` | Simula l'orale: raccolte, domande, rincalzi e giudizi |
 | `dialogo.py` | Domande e risposte, in comune tra le due finestre |
 | `motore.py` | Richieste al modello e risposte |
+| `schema.py` | La forma delle risposte in JSON |
 | `server.py`, `config.py` | Dove gira il modello (acceso da Soki o da altri) e impostazioni |
 | `windows.py`, `velo.py` | Cattura dello schermo e scelta del rettangolo |
 | `web/` | Aspetto e formule, con [KaTeX](https://katex.org) 0.19.4 (licenza MIT, incluso) |

@@ -7,6 +7,7 @@ from . import apri, mappa, memoria, ripasso
 from .corso import Archivio, dedicata, immagine, materiale, pdf_aperto, testo_pagina
 from .dialogo import immagine_url
 from .motore import FORMULE
+from .orale import e_raccolta
 from .windows import campione, cattura_finestra, finestra_attiva, png, titolo
 
 LARGO = 596  # larghezza del pannello all'avvio, con lo zoom di Windows al 100%
@@ -276,7 +277,8 @@ class Studio:
         guardato = next((d.materia for d in documenti if qui and d.nome == qui[0]), None)
         if corso not in corsi:
             corso = guardato or next((c for c in corsi if mappa.pronta(c)), corsi[0] if corsi else None)
-        return {"corsi": corsi, "corso": corso, "qui": qui, "mappa": mappa.apri(corso, documenti) if corso else None}
+        return {"corsi": corsi, "corso": corso, "qui": qui, "mappa": mappa.apri(corso, documenti) if corso else None,
+                "pagine": sum(len(d.pagine) for d in documenti if d.materia == corso and not e_raccolta(d))}
 
     def qui(self):
         """[nome, pagina] della slide davanti, se è di un PDF della cartella."""

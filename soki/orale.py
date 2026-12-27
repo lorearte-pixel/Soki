@@ -12,9 +12,10 @@ from datetime import date
 from types import SimpleNamespace
 
 from . import memoria, ripasso
-from .corso import immagine, materiale, parole
+from .corso import immagine, materiale, parole, senza_piede
 from .dialogo import contenuto, immagine_url
 from .motore import FORMULE, Occupato
+from .schema import BREVE, TESTO, VERO, lista, oggetto, schema
 
 QUANTE, PAGINE_RACCOLTA, TENTATIVI = 3, 12, 4
 INSIEME = 25  # domande da dividere in una volta: con di più la risposta del modello verrebbe tagliata
@@ -59,22 +60,6 @@ def barre_rotte(testo):
     return bool(re.search(r"(?<!\\)(?:\\\\)*\\(?:[bfrt]|u(?![0-9a-fA-F]{4}))", testo))
 
 
-def _schema(**campi):
-    return {"type": "json_schema", "json_schema": {"name": "orale", "strict": True, "schema": _oggetto(**campi)}}
-
-
-def _oggetto(**campi):
-    return {"type": "object", "properties": campi, "required": list(campi), "additionalProperties": False}
-
-
-def _elenco(cosa, massimo=None):
-    return {"type": "array", "items": cosa, **({"maxItems": massimo} if massimo else {})}
-
-
-TESTO, VERO = {"type": "string"}, {"type": "boolean"}
-BREVE = {"type": "string", "maxLength": 160}  # senza un limite il modello a volte non smette più
-
-
 # --- raccolte ---
 
 def e_raccolta(documento):
@@ -114,24 +99,24 @@ def leggi_raccolta(chiama, documenti, avvisa, copiate):
     for i, foto in enumerate(pagine[:PAGINE_RACCOLTA], 1):
         avvisa(f"Leggo le tue domande: pagina {i} di {min(len(pagine), PAGINE_RACCOLTA)}…")
         if foto not in copiate:
-            copiate[foto] = chiama([{"role": "user", "content": contenuto(LEGGI, immagine_url(foto))}], _schema(domande=_elenco(TESTO)))["domande"]
+            copiate[foto] = chiama([{"role": "user", "content": contenuto(LEGGI, immagine_url(foto))}], schema(domande=lista(TESTO)))["domande"]
         domande += copiate[foto]
     domande = [t for t in (" ".join(d.split()).strip("-•○ ") for d in domande) if t]
     if not domande:
         return {"argomenti": [], "domande": []}
     avvisa("Divido le domande per argomento…")
     elenco = "\n".join(f"{i}. {t}" for i, t in enumerate(domande, 1))
-    argomenti = chiama(elenco + ARGOMENTI, _schema(argomenti=_elenco(_oggetto(nome=BREVE, comprende=BREVE), 9)))["argomenti"]
+    argomenti = chiama(elenco + ARGOMENTI, schema(argomenti=lista(oggetto(nome=BREVE, comprende=BREVE), 9)))["argomenti"]
     nomi = list(dict.fromkeys(a["nome"] for a in argomenti))
     descritti = "\n".join(f"- {a['nome']}: {a['comprende']}" for a in argomenti)
-    voce = _oggetto(argomento={"enum": [*nomi, PERSONALE, NIENTE]}, disegno=VERO)
+    voce = oggetto(argomento={"enum": [*nomi, PERSONALE, NIENTE]}, disegno=VERO)
     divise = []
     for inizio in range(0, len(domande), INSIEME):
         avvisa(f"Divido le domande per argomento: {inizio} su {len(domande)}…")
         gruppo = domande[inizio:inizio + INSIEME]
         elenco = "\n".join(f"{i}. {t}" for i, t in enumerate(gruppo, 1))
         date_ = chiama(f"{DIVIDI}\n\nGli argomenti:\n{descritti}\n- {PERSONALE}: solo ciò che non si può chiedere senza conoscere il lavoro dello studente"
-                       f"\n- {NIENTE}: titoli e note\n\nLe domande:\n{elenco}", _schema(**{str(i): voce for i in range(1, len(gruppo) + 1)}))
+                       f"\n- {NIENTE}: titoli e note\n\nLe domande:\n{elenco}", schema(**{str(i): voce for i in range(1, len(gruppo) + 1)}))
         divise += [{"testo": t, **date_[str(i)]} for i, t in enumerate(gruppo, 1)]
     return {"argomenti": nomi, "domande": divise}
 
@@ -169,15 +154,6 @@ def in_ordine(raccolta, esiti, argomento, mute=(), caso=random):
 
 # --- slide ---
 
-def senza_piede(documento):
-    """Il testo delle pagine senza la riga ripetuta in fondo: il suo numero non è quello del PDF e il modello lo citerebbe."""
-    def ultima(p):
-        return re.sub(r"\d+", "#", p.testo.rsplit("\n", 1)[-1])
-    pagine = [p for p in documento.pagine if p.testo]
-    ripetute = {r for r, n in Counter(map(ultima, pagine)).items() if n >= max(3, len(pagine) / 2)}
-    return {p.numero: p.testo.rpartition("\n")[0] if ultima(p) in ripetute else p.testo for p in pagine}
-
-
 def cerca(archivio, corso, testo, quante=8):
     """Le slide del corso più vicine a una domanda, senza pretendere che ne contengano tutte le parole."""
     cercate, viste, utili = Counter(set(parole(testo))), set(), []
@@ -207,9 +183,9 @@ def in_testo(pagine, documenti):
 
 def formato_giudizio(sigle):
     pagina = {"enum": sigle}
-    return _schema(slide=_elenco(_oggetto(pagina=pagina, dice=TESTO), 4),
-                   errori=_elenco(_oggetto(detto=TESTO, slide_dice=TESTO, contraddice=VERO, correzione=TESTO, pagina=pagina), 3),
-                   manca=_elenco(TESTO, 2), esito={"enum": ["bene", "in parte", "male"]})
+    return schema(slide=lista(oggetto(pagina=pagina, dice=TESTO), 4),
+                   errori=lista(oggetto(detto=TESTO, slide_dice=TESTO, contraddice=VERO, correzione=TESTO, pagina=pagina), 3),
+                   manca=lista(TESTO, 2), esito={"enum": ["bene", "in parte", "male"]})
 
 
 def ripulito(g, muto=False):
@@ -415,7 +391,7 @@ class Orale:
                 documenti = []
                 slide, sigle = in_testo(pagine, documenti)
                 scelta = self._chiama(ferma, f"SLIDE DEL CORSO\n{slide}\n\n{SCEGLI.format(testo=testo)}",
-                                      _schema(pagine=_elenco({"enum": list(sigle)}, 4), altre_parole=TESTO, domanda=TESTO))
+                                      schema(pagine=lista({"enum": list(sigle)}, 4), altre_parole=TESTO, domanda=TESTO))
                 buone = [sigle[s] for s in dict.fromkeys(scelta["pagine"])]
                 if buone:
                     documenti = []

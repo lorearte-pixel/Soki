@@ -1,10 +1,10 @@
 // La mappa del corso: argomenti, parti e slide, che si possono correggere. Ogni slide sta in una parte sola.
 "use strict";
-let mappaAperta = false, apriMappa = null, chiudiMappa = null;
+let mappaAperta = false, apriMappa = null, chiudiMappa = null, avanzaMappa = null;
 {
   const FUORI = "fuori", LIBERE = "libere", aperti = new Set();
   const MATITA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19zM13.5 6.5l4 4"/></svg>';
-  let conta = 0, corsi = [], corso = null, m = null, qui = null, mod = null, passi = [], coda = Promise.resolve(), giro = 0;
+  let conta = 0, corsi = [], corso = null, m = null, qui = null, mod = null, creo = null, pagine = 0, passi = [], coda = Promise.resolve(), giro = 0;
   const avvisa = (t) => { $("stato").textContent = t; };
   const parte = (id) => m.parti.find((p) => p.id === id);
   const argomentoDi = (id) => m.arg.find((a) => a.id === id);
@@ -245,11 +245,36 @@ let mappaAperta = false, apriMappa = null, chiudiMappa = null;
     return pezzi;
   }
 
+  // Un corso senza mappa: la crea Soki, in pochi minuti e senza fermare il resto.
+  function daCreare() {
+    if (creo && !creo.errore && creo.corso !== corso) return [nodo("p", "sotto", `Sto creando la mappa di ${creo.corso}: questa si può creare dopo.`)];
+    if (creo && !creo.errore) {
+      const barra = nodo("div", "quanto creo");
+      barra.append(nodo("i"));
+      barra.firstChild.style.width = `${Math.round(100 * creo.fatto)}%`;
+      return [nodo("p", "passo", creo.testo), barra, nodo("p", "sotto", "Puoi chiudere la mappa e usare Soki: le tue domande passano davanti."), bottone("nuovo", "Annulla", () => api.mappa_annulla())];
+    }
+    if (!pagine) return [nodo("p", "sotto", "In questo corso non ci sono slide.")];
+    const minuti = Math.max(1, Math.round(pagine / 85)), pezzi = [];
+    if (creo && creo.corso === corso) pezzi.push(nodo("div", "guaio", creo.errore));
+    pezzi.push(nodo("p", "sotto", `Questo corso non ha ancora una mappa. Soki può leggere le ${pagine} slide e dividerle in argomenti: ci mette circa ${minuti === 1 ? "un minuto" : `${minuti} minuti`}. Poi la correggi tu.`),
+      bottone("via", creo && creo.corso === corso ? "Riprova" : "Crea la mappa", async (e) => { e.target.disabled = true; if (!await api.mappa_crea(corso)) carica(corso); }));
+    return pezzi;
+  }
+
+  avanzaMappa = (d) => {
+    creo = d.pronta || d.annullata ? null : d;
+    if (d.pronta) avvisa(`La mappa di ${d.corso} è pronta${mappaAperta ? "" : ": la trovi nel menu ⋯"}.`);
+    if (!mappaAperta || m || !corso) return;
+    if (d.pronta && d.corso === corso) carica(corso);
+    else scrivi();
+  };
+
   function scrivi(fuoco) {
     const dove = $("mappa"), alto = dove.scrollTop, pezzi = intestazione();
     $("annulla").disabled = !passi.length;
     if (!m) {
-      pezzi.push(nodo("p", "sotto", !corso ? "Nella cartella non ci sono ancora PDF." : "La mappa di questo corso non è ancora pronta."));
+      pezzi.push(...(corso ? daCreare() : [nodo("p", "sotto", "Nella cartella non ci sono ancora PDF.")]));
       dove.replaceChildren(...pezzi);
       return;
     }
@@ -290,6 +315,8 @@ let mappaAperta = false, apriMappa = null, chiudiMappa = null;
     corsi = d ? d.corsi : [];
     corso = d && d.corso;
     qui = d && d.qui;
+    creo = d && d.creo;
+    pagine = d ? d.pagine : 0;
     m = null;
     mod = null;
     passi = [];

@@ -21,6 +21,7 @@ from .dialogo import COPIA, RISPIEGA, Dialogo, immagine_url
 from .motore import SISTEMA, Motore
 from .orale import Orale
 from .studio import LARGO, SPAZIO, PEZZO, PRONTE as PRONTE_STUDIO, SISTEMA as SISTEMA_STUDIO, Studio
+from .traccia import Traccia
 from .windows import (TastiRapidi, accanto, area_di_lavoro, cattura, coordinate_vere, finestra_attiva, in_primo_piano, inizio_pagina,
                       negli_appunti, scala, sistema_finestra)
 
@@ -125,7 +126,15 @@ class Ponte:
     # --- mappa del corso ---
 
     def mappa(self, corso=None):
-        return self._app.studio.mappa(str(corso) if corso else None)
+        d = self._app.studio.mappa(str(corso) if corso else None)
+        return d and {**d, "creo": self._app.traccia.stato}
+
+    def mappa_crea(self, corso):
+        self._app.letta = None  # il modello metterà da parte la slide: va riletta
+        return self._app.traccia.comincia(str(corso))
+
+    def mappa_annulla(self):
+        self._app.traccia.annulla()
 
     def mappa_qui(self):
         return self._app.studio.qui()
@@ -213,6 +222,7 @@ class App:
         self.pannello.dialogo = Dialogo(self.motore, self.pannello.invia, SISTEMA_STUDIO, PRONTE_STUDIO,
                                         lambda d: self.studio.guarda(self.pannello.dialogo, d), negli_appunti, self.studio.concluso, self.studio.contati, self._apre, self._riprende)
         self.orale = Orale(self.motore, self.studio, lambda dato: self.pannello.invia("orale", dato))
+        self.traccia = Traccia(self.motore, self.studio, lambda dato: self.pannello.invia("mappa", dato))
         self.pannello.web.events.closed += self.esci
         self.ritaglio.web.events.closing += self._nascondi_cattura
 
@@ -246,7 +256,7 @@ class App:
                     if self.studio.segui():
                         self.lavori.put(lambda: self.studio.mostra(self.pannello.dialogo))
                     ora = (self.motore.server, self.studio.davanti)  # con il modello riacceso si rilegge
-                    if all(ora) and ora == prima and ora != self.letta and not (lettore and lettore.is_alive()) and not self.orale.impegnato:
+                    if all(ora) and ora == prima and ora != self.letta and not (lettore and lettore.is_alive()) and not self.orale.impegnato and not self.traccia.impegnato:
                         lettore = threading.Thread(target=self._anticipa, args=(ora,), daemon=True)
                         lettore.start()
                     prima = ora

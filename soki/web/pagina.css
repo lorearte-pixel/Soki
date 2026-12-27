@@ -351,6 +351,9 @@ body.mappa #mappa { display: block; flex: 1; min-height: 0; overflow-y: auto; pa
 .fine { display: flex; flex-wrap: wrap; gap: 7px; }
 .fine button { padding: 5px 13px; font-size: 13.5px; }
 .fine .fatto { margin-left: auto; font-weight: 600; color: var(--sopra); background: var(--accento); border-color: transparent; }
+.quanto.creo { margin: 10px 4px 14px; }
+.creo i { animation: none; transition: width .6s var(--dolce); }
+#mappa .passo { margin: 0 4px; }
 .nuovo { margin: 8px 0 0 8px; padding: 5px 13px; font-size: 13.5px; color: var(--tenue); background: none; border-radius: 99px; }
 .esclusi { margin: 8px; font-size: 13px; line-height: 1.9; color: var(--tenue); }
 .esclusi button { margin-right: 4px; }

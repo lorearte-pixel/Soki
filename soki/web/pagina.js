@@ -267,6 +267,7 @@ const azioni = {
   cartella: (c) => { $("cartella").title = `I PDF in ${c}`; },
   fonti: (f) => { fonti = f; },
   orale: (d) => orale[d.fase](d),
+  mappa: (d) => avanzaMappa(d),
   allega: (dati) => { chiudiMappa(); allega(dati); $("campo").focus(); },
   fuoco: () => $("campo").focus(),
 };

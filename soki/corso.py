@@ -129,6 +129,15 @@ def contenuta(prima, dopo):
     return prima.lunga > 0 and sum((prima.conta & dopo.conta).values()) >= 0.9 * prima.lunga
 
 
+def senza_piede(documento):
+    """Il testo delle pagine senza la riga ripetuta in fondo: il suo numero non è quello del PDF e il modello lo citerebbe."""
+    def ultima(p):
+        return re.sub(r"\d+", "#", p.testo.rsplit("\n", 1)[-1])
+    pagine = [p for p in documento.pagine if p.testo]
+    ripetute = {r for r, n in Counter(map(ultima, pagine)).items() if n >= max(3, len(pagine) / 2)}
+    return {p.numero: p.testo.rpartition("\n")[0] if ultima(p) in ripetute else p.testo for p in pagine}
+
+
 def dedicata(file):
     """Vero se la cartella del PDF sembra quella di un corso, e non Download, Desktop o simili."""
     return file.parent.name.lower() not in GENERICHE and file.parent != Path.home() and file.parent.parent != file.parent

@@ -259,15 +259,17 @@ class Motore:
                             if tipo == "testo")
         return [] if ferma.is_set() else conti.leggi(testo)
 
-    def decidi(self, domanda, ferma, sistema, formato=None, ragionamento="veloce", fondo=False):
+    def decidi(self, domanda, ferma, sistema, formato=None, ragionamento="veloce", fondo=False, tetto=None):
         """Una risposta fuori dalla conversazione, in JSON se c'è un `formato`. `domanda` è un testo o già una lista di messaggi.
         Se il modello è spento lo accende. Con `fondo` invece aspetta che sia acceso e libero, e lascia il posto a chiunque arrivi:
-        allora `ferma` risulta premuto e la richiesta va rifatta."""
+        allora `ferma` risulta premuto e la richiesta va rifatta. `tetto` sono i token di ragionamento, dopo i quali risponde comunque."""
         messaggi = [{"role": "user", "content": domanda}] if isinstance(domanda, str) else domanda
         altro = {"temperature": 0, **({"response_format": formato} if formato else {})}
 
         def risposta():
             self._accendi()
+            if tetto and self.server.nostro:
+                altro["thinking_budget_tokens"] = tetto
             return "".join(p for tipo, p in self._manda(messaggi, ragionamento, ferma, sistema, altro=altro) if tipo == "testo")
         if not fondo:
             with self._turno():

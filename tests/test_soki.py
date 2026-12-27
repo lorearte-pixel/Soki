@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from soki import apri, config, conti, mappa, memoria, orale, ripasso
+from soki import apri, config, conti, mappa, memoria, orale, ripasso, traccia
 from soki.app import App, Ponte
 from soki.corso import Archivio, materiale, parole, percorso, posizione, pulisci
 from soki.dialogo import COPIA, RISPIEGA, Dialogo, contenuto, immagine_url
@@ -838,7 +838,7 @@ class Soki(unittest.TestCase):
         self.archivio(self.radice, Controlli={"c.pdf": ["Poli"]})
         with patch("soki.studio.memoria.impostazioni", lambda **k: {"cartella": str(self.radice)}):
             studio = Studio(lambda *a: None)
-            self.assertEqual(studio.mappa(), {"corsi": ["Controlli", "Reti"], "corso": "Controlli", "qui": None, "mappa": None})
+            self.assertEqual(studio.mappa(), {"corsi": ["Controlli", "Reti"], "corso": "Controlli", "qui": None, "mappa": None, "pagine": 1})
             mappa.crea("Reti", a.documenti, [], [])
             self.assertEqual(studio.mappa()["corso"], "Reti")  # se non si guarda niente, un corso che la mappa ce l'ha
             studio.davanti = self.radice / "Controlli" / "c.pdf", 1
@@ -847,6 +847,94 @@ class Soki(unittest.TestCase):
             self.assertEqual(studio.mappa("Reti")["corso"], "Reti")
             studio.archivio.cartella = None
             self.assertIsNone(studio.mappa())
+
+    def test_mappa_nuova_confini_tra_le_parti(self):
+        testi = {1: "Corso di Reti", 2: "Socket\nuna", 3: "Porte (1)\nx", 4: "Porte (2)\ny", 5: "Porte (3)", 6: "Addio"}
+        parti = [(1, "Corso", "copertina"), (2, "Socket", "da studiare"), (4, "Porte", "da studiare"), (5, "Porte", "da studiare"), (6, "Fine", "da studiare")]
+        self.assertEqual([(p["nome"], p["da"], p["a"]) for p in traccia.unisci(parti, testi, 7)],
+                         [("Copertine", 1, 1), ("Socket", 2, 2), ("Porte", 3, 5), ("Fine", 6, 7)])  # "Porte" cominciava una slide tardi ed era ripetuta
+        self.assertEqual(sorted(["10 - b", "2 - a", "2 - A bis"], key=traccia.naturale), ["2 - a", "2 - A bis", "10 - b"])
+
+    def test_mappa_nuova_pdf_lungo_e_copertina_sospetta(self):
+        a = self.mappa_di_prova(a=[f"Tema{chr(65 + i // 10)}{'z' * (i % 10)} contenuto{chr(65 + i % 26)}{i}" for i in range(100)])
+        viste = []
+
+        def chiama(testo, formato, tetto):
+            pagine = formato["json_schema"]["schema"]["properties"]["parti"]["items"]["properties"]["da"]["enum"]
+            viste.append((pagine[0], pagine[-1]))
+            if pagine[0] == 1:  # si ferma alla copertina, come a volte fa davvero
+                return {"parti": [{"da": 1, "tipo": "copertina", "nome": "Copertina"}]}
+            return {"parti": [{"da": p, "tipo": "da studiare", "nome": f"Parte {p}"} for p in pagine if p == pagine[0] or p % 10 == 1]}
+        parti = traccia.dividi(chiama, a.documenti[0])
+        self.assertEqual(viste, [(1, 40), (2, 40), (31, 70), (61, 100)])  # l'ultima parte di ogni finestra si rilegge con il seguito
+        self.assertEqual([(p["da"], p["a"]) for p in parti], [(1, 1), (2, 10), *((n, n + 9) for n in range(11, 100, 10))])
+        self.assertEqual(parti[0]["nome"], "Copertine")
+
+    def test_mappa_nuova_dal_corso_alla_memoria(self):
+        self.mappa_di_prova(**{"2 - b": ["Titolo", "Porte"], "10 - a": ["Socket", "Datagrammi"], "domande": ["Che cos'è?"], "tema": ["Esercizio"]})
+        eventi, chieste, interrotto = [], [], []
+
+        class Finto:
+            server, voluto, guasto = True, True, True
+
+            def decidi(self, testo, ferma, sistema, formato, fondo, tetto):
+                campi = formato["json_schema"]["schema"]["properties"]
+                chieste.append(testo)
+                if not interrotto:  # arriva una domanda dello studente: la richiesta va rifatta
+                    interrotto.append(ferma.set())
+                    return "{"
+                if "parti" in campi:
+                    if "10 - a" in testo and self.guasto:
+                        self.guasto = False
+                        raise Occupato("Collegamento interrotto")
+                    pagine = campi["parti"]["items"]["properties"]["da"]["enum"]
+                    return json.dumps({"parti": [{"da": p, "tipo": "copertina" if "Titolo" in testo and p == 1 else "da studiare", "nome": f"P{p}"} for p in pagine]})
+                if "argomenti" in campi:
+                    return json.dumps({"argomenti": [{"nome": "Uno", "comprende": ""}, {"nome": "Vuoto", "comprende": ""}, {"nome": "Due", "comprende": ""}]})
+                scelte = campi["1"].get("enum")
+                if scelte == ["lezione", "altro"]:
+                    return json.dumps({k: "altro" if f"{k}. tema.pdf" in testo else "lezione" for k in campi})
+                return json.dumps({k: ("Uno" if "10 - a" in testo else "Due") if scelte else f"Nome {k}" for k in campi})
+        with patch("soki.studio.memoria.impostazioni", lambda **k: {"cartella": str(self.radice)}):
+            studio = Studio(lambda *a: None)
+            t = traccia.Traccia(Finto(), studio, eventi.append)
+            self.assertTrue(t.comincia("Reti"))
+            t.lavoro.join(5)
+            self.assertEqual(eventi[-1], {"corso": "Reti", "errore": "Collegamento interrotto"})
+            self.assertIsNone(studio.mappa("Reti")["mappa"])
+            self.assertEqual(chieste[0], chieste[1])
+            quante = sum("«2 - b»" in c and "una per riga" in c for c in chieste)
+            self.assertTrue(t.comincia("Reti"))
+            t.lavoro.join(5)
+            self.assertEqual(sum("«2 - b»" in c and "una per riga" in c for c in chieste), quante)  # già diviso: non si rilegge
+            self.assertEqual(eventi[-1], {"corso": "Reti", "pronta": True})
+            self.assertEqual([e["fatto"] for e in eventi if "fatto" in e][-4:], sorted(e["fatto"] for e in eventi if "fatto" in e)[-4:])
+            m = studio.mappa("Reti")["mappa"]
+            self.assertEqual([(a["nome"], [p["slide"] for p in a["parti"]]) for a in m["argomenti"]],
+                             [("Nome 1", [[["Reti/10 - a.pdf", 1, 1]], [["Reti/10 - a.pdf", 2, 2]]]), ("Nome 2", [[["Reti/2 - b.pdf", 2, 2]]])])
+            self.assertEqual(m["fuori"], [{"nome": "Copertine", "slide": [["Reti/2 - b.pdf", 1, 1]]}])
+            self.assertEqual(sorted(m["esclusi"]), ["Reti/domande.pdf", "Reti/tema.pdf"])
+            self.assertFalse(t.comincia("Reti"))  # la mappa c'è: le correzioni non si toccano
+
+    def test_mappa_nuova_annullata(self):
+        self.mappa_di_prova(a=["Uno"])
+        eventi, partita = [], threading.Event()
+
+        class Lento:
+            server, voluto = True, True
+
+            def decidi(self, testo, ferma, *a, **k):
+                partita.set()
+                ferma.wait(5)
+                return ""
+        with patch("soki.studio.memoria.impostazioni", lambda **k: {"cartella": str(self.radice)}):
+            t = traccia.Traccia(Lento(), Studio(lambda *a: None), eventi.append)
+            t.comincia("Reti")
+            partita.wait(5)
+            self.assertFalse(t.comincia("Reti"))
+            t.annulla()
+            t.lavoro.join(5)
+        self.assertEqual((eventi[-1], t.stato, mappa.pronta("Reti")), ({"corso": "Reti", "annullata": True}, None, False))
 
     def test_indirizzo_aperto_nel_browser(self):
         with patch.object(apri, "browser", return_value="firefox.exe"), patch("soki.apri.subprocess.Popen") as avviato:
