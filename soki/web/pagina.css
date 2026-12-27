@@ -112,11 +112,16 @@ hr { border: 0; border-top: 1px solid var(--bordo); margin: 26px 0; }
     --slide: #1a6b3c; --piu: #a65b00; }
   h2, h3 { break-after: avoid; }
 }
-footer { padding: 0 12px 8px; }
-#tendina { display: block; margin: 2px 0 2px auto; padding: 2px 8px; font-size: 14px; line-height: 1; color: var(--tenue); background: none; border: 0; }
-#tendina:hover { color: var(--accento); }
-#pronte { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-#pronte button { flex: 1 1 auto; }
+footer { position: relative; padding: 0 12px 8px; }
+/* Le domande pronte galleggiano sopra la conversazione, che non si sposta: spuntano una dopo l'altra e spariscono insieme. */
+#pronte { position: absolute; z-index: 1; left: 0; right: 0; bottom: 100%; display: flex; flex-wrap: wrap; gap: 7px; padding: 30px 12px 9px;
+  background: linear-gradient(transparent, var(--fondo) 40%); opacity: 0; pointer-events: none; transition: opacity .2s; }
+#pronte button { display: inline-flex; align-items: center; gap: 7px; padding: 6px 13px; border-radius: 99px; opacity: 0; transform: translateY(16px) scale(.94);
+  transition: transform .3s var(--dolce), opacity .2s, background .15s, border-color .15s; }
+#pronte button:hover { background: #2c2c2c; }
+#pronte svg { width: 17px; height: 17px; color: var(--accento); }
+#pronte.su { opacity: 1; }
+#pronte.su button { opacity: 1; transform: none; pointer-events: auto; transition-delay: calc(var(--i) * 45ms), calc(var(--i) * 45ms), 0s, 0s; }
 /* La pillola in cui si scrive. */
 #riquadro { display: grid; grid-template-columns: auto 1fr auto; align-items: end; gap: 4px 8px; padding: 8px; background: var(--piano); border: 1px solid var(--bordo);
   border-radius: 25px; box-shadow: 0 6px 20px rgb(0 0 0 / .35); transition: border-color .2s, box-shadow .2s; }

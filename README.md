@@ -15,7 +15,7 @@ domande e appunti non escono dal computer.
 ## Come si usa
 
 1. Avvia `Soki.cmd` e apri un PDF in Chrome: il pannello si aggancia da solo. Il modello si accende intanto, in circa mezzo minuto. Con altri programmi premi `Ctrl+Alt+S`.
-2. Premi un pulsante o scrivi una domanda. I pulsanti si nascondono con il triangolino in alto a destra, sopra di loro. A ogni domanda Soki guarda la pagina che c'è in quel momento.
+2. Premi un pulsante o scrivi una domanda. I pulsanti spuntano quando porti il mouse in basso o clicchi nel campo vuoto; spariscono appena scrivi, o con Esc. A ogni domanda Soki guarda la pagina che c'è in quel momento.
 
 | Tasto | Che cosa fa |
 |---|---|

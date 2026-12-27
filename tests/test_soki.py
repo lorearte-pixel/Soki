@@ -616,17 +616,6 @@ class Soki(unittest.TestCase):
             App.ritaglia(app, "già scritta", True)
             app.pannello.dialogo.chiedi.assert_called_with("già scritta", False, True, foto)
 
-    def test_tendina_resta_come_lasciata_in_ogni_finestra(self):
-        app = Mock()
-        app.lavori.put.side_effect = lambda azione: azione()
-        studio, cattura = (Ponte(app, Mock(tipo=t, dialogo=Mock(pronte={}))) for t in ("studio", "cattura"))
-        with patch.object(memoria, "MEMORIA", self.radice / "m"):
-            memoria.impostazioni(cartella="x")
-            for chiusa in (True, False, True):
-                studio.tendina(chiusa)
-                self.assertEqual((studio.configura()["chiusa"], cattura.configura()["chiusa"]), (chiusa, False))
-            self.assertEqual(memoria.impostazioni()["cartella"], "x")
-
     def test_ricomincia_non_tocca_le_slide_dalla_cattura(self):
         app = Mock()
         Ponte(app, app.ritaglio).ricomincia()

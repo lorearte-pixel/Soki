@@ -15,7 +15,7 @@ from pathlib import Path
 
 import webview
 
-from . import config, memoria, ripasso
+from . import config, ripasso
 from .config import RADICE
 from .dialogo import COPIA, Dialogo, immagine_url
 from .motore import SISTEMA, Motore
@@ -55,11 +55,7 @@ class Ponte:
             spegnibile = not config.leggi().get("indirizzo")
         except config.ConfigErrata:  # il motivo si dice alla prima domanda
             spegnibile = True
-        return {"tipo": self._finestra.tipo, "pronte": list(self._finestra.dialogo.pronte), "pezzo": PEZZO, "spegnibile": spegnibile,
-                "chiusa": bool(memoria.impostazioni().get(f"tendina_chiusa_{self._finestra.tipo}"))}
-
-    def tendina(self, chiusa):
-        self._app.lavori.put(lambda: memoria.impostazioni(**{f"tendina_chiusa_{self._finestra.tipo}": bool(chiusa)}))
+        return {"tipo": self._finestra.tipo, "pronte": list(self._finestra.dialogo.pronte), "pezzo": PEZZO, "spegnibile": spegnibile}
 
     def pronta(self):
         self._finestra.caricata.set()

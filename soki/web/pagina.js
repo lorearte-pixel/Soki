@@ -220,7 +220,7 @@ const azioni = {
     occupata = v;
     document.body.classList.toggle("occupata", v);
     $("invio").setAttribute("aria-label", $("invio").title = v ? "Ferma" : "Chiedi");
-    document.querySelectorAll("#pronte button").forEach((b) => { b.disabled = v; });
+    if (v) pronte(false);
     if (!v && risposta) { if (testo) disegna(risposta, testo, false); else risposta.remove(); risposta = null; }
   },
   // Più PDF vanno bene per la stessa richiesta: si sceglie con un clic.
@@ -259,14 +259,47 @@ function anteprimaFormula() {
   segnaInvio();
 }
 
-// I pulsanti in basso si possono nascondere; chi era in fondo alla conversazione ci resta.
-function tendina(chiusa) {
-  const t = $("testo"), inFondo = t.scrollHeight - t.scrollTop - t.clientHeight < 40;
-  $("pronte").hidden = chiusa;
-  $("tendina").textContent = chiusa ? "▲" : "▼";
-  $("tendina").title = chiusa ? "Mostra i pulsanti" : "Nascondi i pulsanti";
-  $("tendina").setAttribute("aria-expanded", String(!chiusa));
-  if (inFondo) t.scrollTop = t.scrollHeight;
+const semplice = '<path d="M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0c-.7.7-1 1.3-1 2H9c0-.7-.3-1.3-1-2z"/>';
+const icone = {
+  "Spiegami questo pezzo": '<path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14"/>',
+  "Spiegamelo semplice": semplice,
+  "Da dove viene?": '<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.5"/>',
+  "Fammi un esempio": '<path d="M4 20l1-5L16 4l4 4L9 19zM13.5 6.5l4 4"/>',
+  "A cosa serve?": '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+  "Interrogami": '<path d="M4 5h16v11H11l-5 4v-4H4zM10 9a2 2 0 1 1 2.5 1.9V12M12.5 14v.01"/>',
+  "Spiega": semplice,
+  "Che errore è?": '<path d="M12 4l9 16H3zM12 10v4M12 17v.01"/>',
+  "Traduci": '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/>',
+  "Copia il testo": '<path d="M9 9h11v11H9zM5 15H4V4h11v1"/>',
+};
+
+// Le domande pronte spuntano da sole. Il ritardo evita che scattino o scappino per un movimento veloce del mouse.
+let attesaPronte = 0;
+function pronte(su, ritardo = 0) {
+  clearTimeout(attesaPronte);
+  if (ritardo) { attesaPronte = setTimeout(pronte, ritardo, su); return; }
+  su = su && !occupata;
+  $("pronte").classList.toggle("su", su);
+  $("pronte").inert = !su;
+}
+
+function preparaPronte() {
+  const basso = document.querySelector("footer"), campo = $("campo");
+  const seVuoto = () => { if (!campo.value.trim()) pronte(true); };
+  basso.onmouseenter = (e) => { if (!e.buttons) pronte(true, 150); };  // con un tasto premuto si sta selezionando del testo
+  basso.onmouseleave = () => pronte(false, 350);
+  // Il cursore può arrivare nel campo da solo, per esempio tornando alla finestra: conta solo se ce lo mette l'utente.
+  campo.addEventListener("click", seVuoto);
+  campo.addEventListener("keyup", (e) => { if (e.key === "Tab") seVuoto(); });
+  campo.addEventListener("input", () => pronte(!campo.value.trim()));
+  window.addEventListener("blur", () => pronte(false));
+  basso.addEventListener("focusout", (e) => { if (e.relatedTarget && !basso.contains(e.relatedTarget)) pronte(false); });
+  basso.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (!$("pronte").classList.contains("su")) { allega(null); return; }
+    pronte(false);
+    campo.focus();
+  });
 }
 
 // Il pezzo di slide scelto resta sopra la barra finché la domanda parte o lo si toglie. Senza dati, lo toglie.
@@ -299,9 +332,11 @@ window.addEventListener("pywebviewready", async () => {
   ganci.rimando = rimando;
   const c = await api.configura();
   document.body.classList.add(c.tipo);
-  for (const nome of c.pronte) {
+  for (const [i, nome] of c.pronte.entries()) {
     const scegli = nome === c.pezzo;
     const b = nodo("button", scegli ? "principale" : "", nome);
+    b.style.setProperty("--i", i);
+    if (icone[nome]) b.insertAdjacentHTML("afterbegin", `<svg viewBox="0 0 24 24" aria-hidden="true">${icone[nome]}</svg>`);
     // Con un pezzo già allegato lo manda; altrimenti lo fa scegliere, e una domanda già scritta parte subito.
     b.onclick = () => !scegli ? manda(nome, true) : $("allegato").hidden ? api.ritaglia($("campo").value, $("meglio").checked) : invia();
     if (scegli) b.title = "Trascina un rettangolo sulla slide (Ctrl+Alt+P), poi scrivi che cosa vuoi sapere o premi Invio.";
@@ -309,8 +344,7 @@ window.addEventListener("pywebviewready", async () => {
   }
   pezzo = c.pezzo;
   $("togli").onclick = () => { allega(null); $("campo").focus(); };
-  tendina(c.chiusa);
-  $("tendina").onclick = () => { const chiusa = !$("pronte").hidden; tendina(chiusa); api.tendina(chiusa); };
+  preparaPronte();
   $("spegni").hidden = !c.spegnibile;
   if (c.tipo === "cattura") {  // qui catturare è l'azione principale: sta fuori dal menu
     $("altro").before($("cattura"));
@@ -341,7 +375,7 @@ window.addEventListener("pywebviewready", async () => {
   };
   $("invio").onclick = invia;
   $("campo").oninput = anteprimaFormula;
-  $("campo").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (!occupata) invia(); } else if (e.key === "Escape") allega(null); };
+  $("campo").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (!occupata) invia(); } };
   $("prima").onclick = () => mostra(mostrata[0], mostrata[1] - 1);
   $("dopo").onclick = () => mostra(mostrata[0], mostrata[1] + 1);
   $("chiudi").onclick = () => $("lettore").close();
