@@ -5,7 +5,7 @@ from pathlib import Path
 
 from . import apri, memoria, ripasso
 from .corso import Archivio, dedicata, immagine, materiale, pdf_aperto, testo_pagina
-from .dialogo import RISPIEGA, immagine_url
+from .dialogo import immagine_url
 from .motore import FORMULE
 from .windows import campione, cattura_finestra, finestra_attiva, png, titolo
 
@@ -335,7 +335,8 @@ class Studio:
 
     def concluso(self, voce, voci):
         voce["fonti"] = self.fonti
-        if len(voci) > 1 and voci[-2]["domanda"] == INTERROGA and voce["domanda"] not in (*dict(PRONTE), RISPIEGA):
+        prima = next((v for v in reversed(voci[:-1]) if not v.get("citazione")), None)  # chiarire un pezzo non è rispondere
+        if prima and prima["domanda"] == INTERROGA and not voce.get("citazione") and voce["domanda"] not in dict(PRONTE):
             voce["ripasso"] = True  # è la risposta a una domanda d'esame: lo studente dirà se la sapeva
         ora = self.pagina_ora
         self.salvabili[voce["id"]] = (voce, voci, ora)
@@ -362,7 +363,8 @@ class Studio:
             ripasso.togli(codice)
         else:
             posto = next(i for i, v in enumerate(voci) if v["id"] == codice)
-            ripasso.aggiungi({"id": codice, "domanda": voci[posto - 1]["risposta"], "tua": voce["domanda"], "commento": voce["risposta"],
+            chiesta = next(v for v in reversed(voci[:posto]) if not v.get("citazione"))
+            ripasso.aggiungi({"id": codice, "domanda": chiesta["risposta"], "tua": voce["domanda"], "commento": voce["risposta"],
                               "fonti": voce["fonti"], "file": str(ora["file"]) if ora else None, "pagina": ora["numero"] if ora else None})
         voce["giudizio"] = "sapevo" if sapevo else "rivedere"
         if ora:

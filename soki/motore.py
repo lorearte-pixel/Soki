@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from contextlib import contextmanager
 from urllib.parse import urlsplit
 
 from . import config, conti
@@ -127,10 +128,39 @@ class Motore:
         self.avviso, self.server, self.uso = avviso, None, time.monotonic()
         self.voluto, self.finito, self.sistema = False, False, SISTEMA  # voluto: dopo una pausa va riacceso da solo
         self.blocco = threading.RLock()
+        self.urgenti, self.conta, self.di_fondo = 0, threading.Lock(), None  # di_fondo: l'Event che ferma il lavoro che nessuno aspetta
         self.cartella = tempfile.TemporaryDirectory(prefix="soki-", ignore_cleanup_errors=True)
         threading.Thread(target=self._sorveglia, daemon=True).start()
 
+    @contextmanager
+    def _turno(self):
+        """Chi aspetta una risposta passa davanti: il lavoro di fondo in corso si ferma, e chi lo ha chiesto lo rifarà."""
+        with self.conta:
+            self.urgenti += 1
+        try:
+            if self.di_fondo:
+                self.di_fondo.set()
+            with self.blocco:
+                yield
+        finally:
+            with self.conta:
+                self.urgenti -= 1
+
+    def _turno_di_fondo(self, ferma):
+        """Aspetta che il modello sia acceso e libero, poi prende `blocco`. False se intanto è arrivato `ferma`."""
+        while not ferma.is_set():
+            if self.server and not self.urgenti and self.blocco.acquire(timeout=0.2):
+                self.di_fondo = ferma
+                if self.server and not self.urgenti:
+                    return True
+                self.di_fondo = None
+                self.blocco.release()
+            time.sleep(0.05)
+        return False
+
     def _accendi(self):
+        if self.finito:
+            raise Occupato("Soki si sta chiudendo.")
         if self.server and self.server.acceso():
             return
         self.server = None
@@ -181,7 +211,7 @@ class Motore:
 
     def chiedi(self, messaggi, ragionamento, ferma, sistema=SISTEMA):
         """Genera i pezzi della risposta. `ferma` è un Event: chiudendo la connessione il server smette di scrivere."""
-        with self.blocco:
+        with self._turno():
             self._accendi()
             self.avviso("Sto guardando…")
             yield from self._manda(messaggi, ragionamento, ferma, sistema)
@@ -205,7 +235,7 @@ class Motore:
 
     def verifica(self, messaggi, ferma, sistema):
         """I conti dell'ultima risposta da rifare, scritti dal modello. Non lo accende apposta e non dà avvisi: è un di più."""
-        with self.blocco:
+        with self._turno():
             if not self.server or ferma.is_set():
                 return []
             richiesta = [*messaggi, {"role": "user", "content": conti.RICHIESTA}]
@@ -213,15 +243,26 @@ class Motore:
                             if tipo == "testo")
         return [] if ferma.is_set() else conti.leggi(testo)
 
-    def decidi(self, domanda, ferma, sistema, formato=None, ragionamento="veloce"):
+    def decidi(self, domanda, ferma, sistema, formato=None, ragionamento="veloce", fondo=False):
         """Una risposta fuori dalla conversazione, in JSON se c'è un `formato`. `domanda` è un testo o già una lista di messaggi.
-        Se il modello è spento lo accende."""
-        with self.blocco:
+        Se il modello è spento lo accende. Con `fondo` invece aspetta che sia acceso e libero, e lascia il posto a chiunque arrivi:
+        allora `ferma` risulta premuto e la richiesta va rifatta."""
+        messaggi = [{"role": "user", "content": domanda}] if isinstance(domanda, str) else domanda
+        altro = {"temperature": 0, **({"response_format": formato} if formato else {})}
+
+        def risposta():
             self._accendi()
-            messaggi = [{"role": "user", "content": domanda}] if isinstance(domanda, str) else domanda
-            altro = {"temperature": 0, **({"response_format": formato} if formato else {})}
-            return "".join(p for tipo, p in self._manda(messaggi, ragionamento, ferma, sistema, altro=altro)
-                           if tipo == "testo")
+            return "".join(p for tipo, p in self._manda(messaggi, ragionamento, ferma, sistema, altro=altro) if tipo == "testo")
+        if not fondo:
+            with self._turno():
+                return risposta()
+        if not self._turno_di_fondo(ferma):
+            return ""
+        try:
+            return risposta()
+        finally:
+            self.di_fondo = None
+            self.blocco.release()
 
     def _manda(self, messaggi, ragionamento, ferma, sistema, massimo=None, altro=None):
         self.uso, server = time.monotonic(), self.server
@@ -249,7 +290,7 @@ class Motore:
 
     def spegni(self, pausa=False):
         self.voluto = pausa
-        with self.blocco:
+        with self._turno():
             self.voluto = pausa  # di nuovo: un'accensione in corso lo ha appena rimesso
             if self.server and self.server.nostro:
                 self.server.chiudi()

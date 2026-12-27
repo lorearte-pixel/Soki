@@ -55,7 +55,7 @@ rifarne uno, non dice niente. Un "non torna" può anche essere un conto trascrit
 
 Nel menu ⋯, "Simula l'orale" ti fa tre domande prese dalle raccolte del corso: i PDF con "domande" oppure "orale" nel nome, dentro la
 cartella del corso. La prima volta Soki le legge e le divide per argomento: ci vogliono alcuni minuti, poi si rifà solo se cambi una
-raccolta. Di ogni raccolta conta le prime pagine, 12 in tutto, e quelle doppie una volta sola.
+raccolta. Legge al massimo 12 pagine in tutto, contando una volta sola quelle doppie.
 
 A ogni risposta segue una domanda di rincalzo. Puoi chiedere un indizio o dire "Non lo so". Alla fine vedi che cosa correggere, con la
 slide accanto; le domande andate male finiscono nel ripasso. **Il giudizio può sbagliare**: confrontalo con la slide e, se non sei
@@ -161,6 +161,7 @@ Provato con Qwen4 35B, una scheda da 12 GB e 32 GB di RAM: usa circa 18 GB di RA
 | `apri.py` | Sceglie e apre un PDF su richiesta |
 | `conti.py` | Rifà i conti delle risposte |
 | `ripasso.py` | Domande da rivedere, a distanza di giorni |
+| `orale.py` | Simula l'orale: raccolte, domande, rincalzi e giudizi |
 | `dialogo.py` | Domande e risposte, in comune tra le due finestre |
 | `motore.py` | Richieste al modello e risposte |
 | `server.py`, `config.py` | Dove gira il modello (acceso da Soki o da altri) e impostazioni |

@@ -373,6 +373,7 @@ function allega(dati) {
 }
 const domandaVuota = $("campo").placeholder;
 function segnaposto() {
+  if (fase) return;  // all'orale il campo ha la sua scritta
   $("campo").placeholder = cita ? "Chiedi qualcosa su questo pezzo" : $("allegato").hidden ? domandaVuota : "Aggiungi una domanda, o premi Invio";
 }
 

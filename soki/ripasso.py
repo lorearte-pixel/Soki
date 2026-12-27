@@ -25,10 +25,7 @@ def leggi():
 
 
 def _scrivi(schede):
-    memoria.MEMORIA.mkdir(exist_ok=True)
-    nuovo = _file().with_suffix(".tmp")
-    nuovo.write_text(json.dumps(schede, ensure_ascii=False), encoding="utf-8")
-    os.replace(nuovo, _file())
+    memoria.salva_dati(_file(), schede)
 
 
 def _fra(giorni, oggi):

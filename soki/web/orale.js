@@ -35,6 +35,11 @@ function vista(titolo, sotto) {
   $("orale").scrollTop = 0;
 }
 
+async function apriOrale() {
+  if (!occupata) { entraFase("scelta"); insegna("Simula l'orale", ""); vista("Simula l'orale", ""); aspettaOrale(true); }
+  if (!await api.orale(null) && fase) entraFase(null);
+}
+
 function preparaVia(t, fa) { mettiOrale(bottone("via", t, fa)); $("orale").scrollTop = 0; }
 
 const orale = {
@@ -138,10 +143,10 @@ function scriviVoto(v) {
     for (const [testo, classe, bene] of [["La sapevo", "si", true], ["Da rivedere", "no", false]]) s.append(bottone(v.bene === bene ? `${classe} scelto` : classe, testo, () => api.orale_decide(v.id, bene)));
   }
   const stati = [...$("orale").querySelectorAll(".voto")].map((x) => x.dataset.stato), bene = stati.filter((x) => x === "bene").length, no = stati.filter((x) => x === "rivedere").length;
-  const manca = stati.length - bene - no;
+  const manca = stati.length - bene - no, valuto = stati.includes("valuto");
   $("orale").querySelector("h1").textContent = manca ? "Vediamo com'è andata" : `${bene} su ${stati.length} ${stati.length === 1 ? "andata" : "andate"} bene`;
   $("orale").querySelector(".sotto").textContent = no ? `${no === 1 ? "Una domanda è finita" : `${no} domande sono finite`} nel ripasso. Se non sei d'accordo, cambia tu.`
-    : manca ? "Confronto le tue risposte con le slide: può volerci un minuto." : "Niente da ripassare.";
+    : valuto ? "Confronto le tue risposte con le slide: può volerci un minuto." : manca ? "Dove non sono riuscito a valutare, decidi tu." : "Niente da ripassare.";
 }
 
 async function rispondiOrale() {
@@ -157,7 +162,7 @@ async function rispondiOrale() {
 function dettoDaMe(t) { detto("domanda", t); if (fase === "domande") aspettaOrale(true); }
 
 function preparaOrale() {
-  $("simula").onclick = () => api.orale(null);
+  $("simula").onclick = apriOrale;
   $("termina").onclick = () => api.orale_termina();
   $("indizio").onclick = () => { $("indizio").hidden = true; aspettaOrale(true); api.orale_indizio(); };
   $("nonso").onclick = async () => { if (!attesa) { attesa = true; dettoDaMe("Non lo so."); await api.orale_non_so(); } };

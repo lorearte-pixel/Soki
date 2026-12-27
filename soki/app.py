@@ -125,7 +125,7 @@ class Ponte:
     # --- orale ---
 
     def orale(self, corso=None):
-        self._app.apri_orale(str(corso) if corso else None)
+        return self._app.apri_orale(str(corso) if corso else None)
 
     def orale_leggi(self):
         self._app.orale.leggi()
@@ -227,7 +227,7 @@ class App:
                     if self.studio.segui():
                         self.lavori.put(lambda: self.studio.mostra(self.pannello.dialogo))
                     ora = (self.motore.server, self.studio.davanti)  # con il modello riacceso si rilegge
-                    if all(ora) and ora == prima and ora != self.letta and not (lettore and lettore.is_alive()):
+                    if all(ora) and ora == prima and ora != self.letta and not (lettore and lettore.is_alive()) and not self.orale.impegnato:
                         lettore = threading.Thread(target=self._anticipa, args=(ora,), daemon=True)
                         lettore.start()
                     prima = ora
@@ -317,9 +317,10 @@ class App:
     def apri_orale(self, corso=None):
         if self.pannello.dialogo.occupata:
             self.avvisa("Sto ancora rispondendo: premi prima Ferma.")
-            return
+            return False
         self.pannello.dialogo.verifica.set()
         self.orale.apri(corso)
+        return True
 
     def scegli_cartella(self):
         ora = self.studio.archivio.cartella
@@ -363,6 +364,8 @@ class App:
     def spegni(self):
         if self.ritaglio.dialogo.occupata or self.pannello.dialogo.occupata:
             self.avvisa("Sto rispondendo: premi prima Ferma.")
+        elif self.orale.attivo:
+            self.avvisa("Sei all'orale: premi prima Termina.")
         else:
             self.pannello.dialogo.verifica.set()
             threading.Thread(target=self.motore.spegni, daemon=True).start()

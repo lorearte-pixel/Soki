@@ -22,19 +22,28 @@ def impronta(nome, numero, testo):
     return hashlib.sha256(f"{nome.lower()}|{numero}|{testo}".encode()).hexdigest()[:24]
 
 
-def leggi(chiave):
+def leggi_dati(dove, vuoto):
+    """Il contenuto di un file JSON, o `vuoto` se manca o è rovinato."""
     try:
-        return json.loads((MEMORIA / f"{chiave}.json").read_text(encoding="utf-8"))["voci"]
-    except (OSError, ValueError, KeyError):
-        return []
+        return json.loads(dove.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return vuoto
+
+
+def salva_dati(dove, dati):
+    MEMORIA.mkdir(exist_ok=True)
+    nuovo = dove.with_suffix(".tmp")  # prima si scrive a parte: un'interruzione non rovina ciò che c'era
+    nuovo.write_text(json.dumps(dati, ensure_ascii=False), encoding="utf-8")
+    os.replace(nuovo, dove)
+
+
+def leggi(chiave):
+    return leggi_dati(MEMORIA / f"{chiave}.json", {}).get("voci", [])
 
 
 def scrivi(chiave, nome, numero, voci):
     with _scrive:
-        MEMORIA.mkdir(exist_ok=True)
-        nuovo = MEMORIA / f"{chiave}.tmp"  # prima si scrive a parte: un'interruzione non rovina ciò che c'era
-        nuovo.write_text(json.dumps({"file": nome, "pagina": numero, "voci": voci}, ensure_ascii=False), encoding="utf-8")
-        os.replace(nuovo, MEMORIA / f"{chiave}.json")
+        salva_dati(MEMORIA / f"{chiave}.json", {"file": nome, "pagina": numero, "voci": voci})
 
 
 def dimentica(chiave):
@@ -44,14 +53,10 @@ def dimentica(chiave):
 def impostazioni(**nuove):
     """Legge le impostazioni; con argomenti, le cambia."""
     dove = MEMORIA / "impostazioni.json"
-    try:
-        dati = json.loads(dove.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        dati = {}
+    dati = leggi_dati(dove, {})
     if nuove:
-        MEMORIA.mkdir(exist_ok=True)
         dati.update(nuove)
-        dove.write_text(json.dumps(dati, ensure_ascii=False), encoding="utf-8")
+        salva_dati(dove, dati)
     return dati
 
 

@@ -4,11 +4,9 @@ import hashlib
 import heapq
 import itertools
 import json
-import os
 import random
 import re
 import threading
-import time
 from collections import Counter
 from datetime import date
 from types import SimpleNamespace
@@ -88,6 +86,11 @@ def corsi(documenti):
     return sorted({d.materia for d in documenti if e_raccolta(d) and not d.materia.startswith("fuori:")})
 
 
+def codice(corso, domanda):
+    """La stessa domanda ha sempre la stessa scheda nel ripasso."""
+    return "o" + hashlib.sha256(f"{corso}|{domanda}".encode()).hexdigest()[:16]
+
+
 def firma(documenti):
     """Cambia quando cambia una raccolta: allora va riletta."""
     return [[d.nome, d.file.stat().st_size, int(d.file.stat().st_mtime)] for d in documenti]
@@ -95,20 +98,6 @@ def firma(documenti):
 
 def _dove(corso):
     return memoria.MEMORIA / f"orale-{hashlib.sha256(corso.encode()).hexdigest()[:12]}.json"
-
-
-def _leggi(dove, vuoto):
-    try:
-        return json.loads(dove.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return vuoto
-
-
-def _scrivi(dove, dati):
-    memoria.MEMORIA.mkdir(exist_ok=True)
-    nuovo = dove.with_suffix(".tmp")
-    nuovo.write_text(json.dumps(dati, ensure_ascii=False), encoding="utf-8")
-    os.replace(nuovo, dove)
 
 
 def leggi_raccolta(chiama, documenti, avvisa, copiate):
@@ -208,8 +197,9 @@ def in_testo(pagine, documenti):
     testo, sigle = materiale(leggere, documenti, 9000)
     per_sigla = {}
     for p in pagine:
-        posto = documenti.index(p.documento.nome) if p.documento.nome in documenti else 0
-        per_sigla[(f"{chr(65 + posto)} " if posto else "") + f"p. {p.numero}"] = p
+        if p.documento.nome in documenti:  # manca se le sue pagine non ci stavano
+            posto = documenti.index(p.documento.nome)
+            per_sigla[(f"{chr(65 + posto)} " if posto else "") + f"p. {p.numero}"] = p
     return testo, {s: per_sigla[s] for s in sigle}
 
 
@@ -270,13 +260,23 @@ class Orale:
                 self.in_corso[1].set()  # il giudizio riprenderà appena il modello è libero
             self.stato.notify_all()
 
+    def _solo_giudizi(self):
+        """Ciò che era in corso o in attesa non serve più, tranne i giudizi: le risposte date devono arrivare al ripasso."""
+        with self.stato:
+            self.lavori = [x for x in self.lavori if x[0] == DOPO]
+            heapq.heapify(self.lavori)
+            if self.in_corso and self.in_corso[0] != DOPO:
+                self.in_corso[1].set()
+
     def _azzera(self):
-        """Ciò che era in corso o in attesa non serve più."""
         with self.stato:
             self.giro += 1
-            self.lavori.clear()
-            if self.in_corso:
-                self.in_corso[1].set()
+            self._solo_giudizi()
+
+    @property
+    def impegnato(self):
+        """Vero anche dopo l'uscita, finché restano risposte da valutare."""
+        return bool(self.attivo or self.lavori or self.in_corso)
 
     def _lavora(self):
         while True:
@@ -290,11 +290,12 @@ class Orale:
                 cosa(ferma, *dati)
             except Fermato:
                 with self.stato:
-                    if giro == self.giro and not (self.finito and urgenza < DOPO):
+                    if urgenza == DOPO or giro == self.giro and not self.finito:
                         heapq.heappush(self.lavori, (urgenza, next(self.conta), giro, cosa, dati))
             except Exception as e:  # la finestra deve restare usabile
-                if giro == self.giro:
-                    self._non_riuscito(urgenza, cosa, dati, str(e) if isinstance(e, Occupato) else "La risposta del modello è arrivata a metà." if isinstance(e, ValueError) else f"Errore imprevisto: {e!r}")
+                with self.stato:
+                    if urgenza == DOPO or giro == self.giro:
+                        self._non_riuscito(urgenza, cosa, dati, str(e) if isinstance(e, Occupato) else "La risposta del modello è arrivata a metà." if isinstance(e, ValueError) else f"Errore imprevisto: {e!r}")
             finally:
                 with self.stato:
                     self.in_corso = None
@@ -312,11 +313,11 @@ class Orale:
         if self.ultimo:
             self._metti(SUBITO, self.ultimo[0], *self.ultimo[1])
 
-    def _chiama(self, ferma, messaggi, formato=None, ragionamento="veloce"):
+    def _chiama(self, ferma, messaggi, formato=None, ragionamento="veloce", fondo=False):
         if formato:
             messaggi = [*([{"role": "user", "content": messaggi}] if isinstance(messaggi, str) else messaggi), {"role": "user", "content": BARRE}]
         for _ in range(3):
-            testo = self.motore.decidi(messaggi, ferma, SISTEMA, formato, ragionamento)
+            testo = "" if ferma.is_set() else self.motore.decidi(messaggi, ferma, SISTEMA, formato, ragionamento, fondo)
             if ferma.is_set():
                 raise Fermato
             if not formato:
@@ -340,11 +341,13 @@ class Orale:
         ci_sono = corsi(documenti)
         ora = self.studio.pagina_ora
         corso = corso or (ora["corso"] if ora and ora["corso"] in ci_sono else ci_sono[0] if len(ci_sono) == 1 else None)
+        if ferma.is_set():
+            raise Fermato
         if not corso:
             self.invia({"fase": "scelta", "corso": None, "corsi": ci_sono})
             return
         raccolte = [d for d in documenti if d.materia == corso and e_raccolta(d)]
-        salvata = _leggi(_dove(corso), {})
+        salvata = memoria.leggi_dati(_dove(corso), {})
         if salvata.get("firma") != firma(raccolte):
             if not rileggi:  # accende il modello e dura qualche minuto: lo decide lo studente
                 self.corso = corso
@@ -352,7 +355,7 @@ class Orale:
                 return
             letta = leggi_raccolta(lambda m, f: self._chiama(ferma, m, f), raccolte, lambda t: self.invia({"fase": "preparo", "testo": t}), self.copiate)
             salvata = {"firma": firma(raccolte), **letta}
-            _scrivi(_dove(corso), salvata)
+            memoria.salva_dati(_dove(corso), salvata)
         self.corso, self.raccolta = corso, salvata
         self.invia({"fase": "scelta", "corso": corso, "corsi": ci_sono, "argomenti": riassunto(salvata, self._esiti())})
 
@@ -360,7 +363,7 @@ class Orale:
         self._metti(SUBITO, self._scelta, self.corso, True)
 
     def _storia(self):
-        return _leggi(memoria.MEMORIA / "orale.json", {})
+        return memoria.leggi_dati(memoria.MEMORIA / "orale.json", {})
 
     def _esiti(self):
         return self._storia().get("esiti", {}).get(self.corso, {})
@@ -392,12 +395,12 @@ class Orale:
                     raise Fermato
                 self.coda.pop(0)
                 if prova:
-                    self.prove.append({"id": f"o{time.time_ns():x}", "testo": domanda["testo"], "argomento": domanda["argomento"], "risposte": [],
+                    self.prove.append({"id": codice(self.corso, domanda["testo"]), "corso": self.corso, "testo": domanda["testo"], "argomento": domanda["argomento"], "risposte": [],
                                        "rincalzo": None, "muto": False, "giudizio": None, "stato": "attesa", **prova})
                     break
                 storia = self._storia()
                 storia.setdefault("mute", {}).setdefault(self.corso, {})[domanda["testo"]] = self._quanti_pdf()
-                _scrivi(memoria.MEMORIA / "orale.json", storia)
+                memoria.salva_dati(memoria.MEMORIA / "orale.json", storia)
         with self.stato:
             if len(self.prove) <= n:
                 self.di = len(self.prove)
@@ -476,6 +479,8 @@ class Orale:
 
     def _rincalza(self, ferma, prova):
         testo = senza_commento(self._chiama(ferma, [*self._finora(prova), {"role": "user", "content": RINCALZO}]))
+        if not testo:
+            raise ValueError("rincalzo vuoto")
         with self.stato:
             if ferma.is_set():
                 raise Fermato
@@ -511,7 +516,7 @@ class Orale:
     def _giudica(self, ferma, prova):
         messaggi = [*self._finora(prova), {"role": "user", "content": GIUDICA}]
         try:
-            g = ripulito(self._chiama(ferma, messaggi, formato_giudizio(list(prova["pagine"])), "a_fondo"), prova["muto"])
+            g = ripulito(self._chiama(ferma, messaggi, formato_giudizio(list(prova["pagine"])), "a_fondo", True), prova["muto"])
         except ValueError:  # ha ragionato troppo a lungo e la risposta è a metà
             g = None
         self._giudicata(prova, g)
@@ -521,15 +526,15 @@ class Orale:
             prova.update(giudizio=g, stato="fatta" if g else "incerta")
             if g:
                 self._segna(prova, g["esito"] == "bene")
-            if self.finito:
+            if self.finito and any(p is prova for p in self.prove):
                 self.invia({"fase": "giudizio", "voce": self._voce(prova)})
 
     def _segna(self, prova, bene):
         """Il risultato resta per la prossima volta; se è da rivedere la domanda va nel ripasso."""
         prova["bene"] = bene
         storia = self._storia()
-        storia.setdefault("esiti", {}).setdefault(self.corso, {})[prova["testo"]] = {"bene": bene, "giorno": date.today().isoformat()}
-        _scrivi(memoria.MEMORIA / "orale.json", storia)
+        storia.setdefault("esiti", {}).setdefault(prova["corso"], {})[prova["testo"]] = {"bene": bene, "giorno": date.today().isoformat()}
+        memoria.salva_dati(memoria.MEMORIA / "orale.json", storia)
         if bene:
             ripasso.togli(prova["id"])
         else:
@@ -566,12 +571,11 @@ class Orale:
         """Durante le domande porta a com'è andata; altrimenti esce."""
         with self.stato:
             if not self.finito and any(p["stato"] != "attesa" for p in self.prove):
-                self.lavori = [x for x in self.lavori if x[0] == DOPO]  # restano solo i giudizi
-                heapq.heapify(self.lavori)
-                if self.in_corso and self.in_corso[0] != DOPO:
-                    self.in_corso[1].set()
+                self._solo_giudizi()
                 self._resoconto()
                 return
             self._azzera()
             self.attivo, self.prove, self.finito = False, [], False
             self.invia({"fase": "fuori"})
+            if self.impegnato:
+                self.studio.invia("stato", "Finisco di valutare le ultime risposte: se c'è qualcosa da rivedere lo trovi in “Ripasso”.")

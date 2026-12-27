@@ -450,10 +450,11 @@ class Soki(unittest.TestCase):
         self.archivio(self.radice, Fisica={"a.pdf": ["Pendolo semplice equazione", "Serbatoio livello acqua", "Circuito elettrico resistenza"],
                                            "domande orale.pdf": ["Domande", "Domande"], "temporale.pdf": ["Fulmini"]})
         righe = ["pendolo semplice", "Pendolo semplice", "serbatoio", "circuito", "disegna il circuito", "zebra"]
-        risposte, attesa, giudizi = [], threading.Event(), []
+        risposte, attesa, giudizi, fondi = [], threading.Event(), [], set()
 
         class Finto:
-            def decidi(self, messaggi, ferma, sistema, formato, ragionamento):
+            def decidi(self, messaggi, ferma, sistema, formato, ragionamento, fondo):
+                fondi.add((ragionamento, fondo))
                 chiesto = messaggi if isinstance(messaggi, str) else "\n".join(str(x["content"]) for x in messaggi[-2:])
                 campi = formato["json_schema"]["schema"]["properties"] if formato else {}
                 if "domande" in campi:
@@ -520,6 +521,7 @@ class Soki(unittest.TestCase):
                 time.sleep(0.01)
             self.assertEqual([(p["bene"], p["muto"]) for p in o.prove], [(False, False), (True, False), (False, True)])
             self.assertEqual(set(giudizi), {"a_fondo"})
+            self.assertEqual(fondi, {("veloce", False), ("a_fondo", True)})  # solo i giudizi lasciano il posto a chi aspetta
             self.assertEqual(o._storia().get("mute", {}).get("Fisica", {}).keys() - {"zebra"}, set())  # nelle slide non c'è: non si chiede
             self.assertEqual({s["id"] for s in ripasso.leggi()}, {o.prove[0]["id"], o.prove[2]["id"]})
             self.assertIn("così [p. ", ripasso.leggi()[0]["commento"])
@@ -529,6 +531,48 @@ class Soki(unittest.TestCase):
             self.assertFalse(o.attivo)
             o.apri()
             self.assertIn("argomenti", fino_a("scelta"))  # la raccolta non è cambiata: non si rilegge
+            attesa.clear()
+            o.comincia("Moto")
+            domanda = fino_a("domanda")["raccolta"]
+            o.rispondi("uno sbaglio")
+            fino_a("rincalzo")
+            o.rispondi("ancora")
+            o.termina()
+            o.termina()  # si esce mentre sta ancora valutando: la risposta arriva lo stesso al ripasso
+            self.assertTrue(o.impegnato and not o.attivo)
+            attesa.set()
+            fine = time.time() + 5
+            while o.impegnato and time.time() < fine:
+                time.sleep(0.01)
+            self.assertIn(orale.codice("Fisica", domanda), {s["id"] for s in ripasso.leggi()})
+            self.assertEqual(len(ripasso.leggi()), len({s["domanda"] for s in ripasso.leggi()}))  # la stessa domanda non fa due schede
+
+    def test_lavoro_di_fondo_lascia_il_posto(self):
+        motore, entrato, giri = Motore(), threading.Event(), []
+
+        def manda(messaggi, ragionamento, ferma, *_a, **_k):
+            giri.append(messaggi[0]["content"])
+            if messaggi[0]["content"] == "fondo":
+                entrato.set()
+                ferma.wait(5)
+            yield "testo", "ok"
+        with patch.object(motore, "_manda", manda), patch.object(motore, "_accendi"):
+            ferma = threading.Event()
+            threading.Timer(0.2, ferma.set).start()
+            self.assertEqual(motore.decidi("fondo", ferma, "s", fondo=True), "")  # a modello spento aspetta e non lo accende
+            self.assertEqual(giri, [])
+            motore.server, ferma = Mock(), threading.Event()
+            lavoro = threading.Thread(target=motore.decidi, args=("fondo", ferma, "s"), kwargs={"fondo": True})
+            lavoro.start()
+            self.assertTrue(entrato.wait(5))
+            self.assertEqual(motore.decidi("domanda", threading.Event(), "s"), "ok")
+            lavoro.join(5)
+            self.assertTrue(ferma.is_set())  # chi lo ha chiesto sa di doverlo rifare
+            self.assertEqual((giri, motore.urgenti, motore.di_fondo), (["fondo", "domanda"], 0, None))
+        motore.server = None
+        motore.chiudi()
+        with self.assertRaises(Occupato):
+            motore.decidi("tardi", threading.Event(), "s")
 
     def test_orale_ordine_e_pulizia(self):
         r = {"argomenti": ["A", "B"], "domande": [{"testo": t, "argomento": a, "disegno": d} for t, a, d in
@@ -545,6 +589,11 @@ class Soki(unittest.TestCase):
         self.assertEqual((orale.ripulito(falso)["esito"], orale.ripulito(falso)["errori"]), ("in parte", []))
         self.assertEqual(orale.ripulito({**falso, "esito": "bene"})["manca"], [])
         self.assertEqual(orale.ripulito({**falso, "esito": "bene"}, muto=True)["esito"], "male")
+        archivio = self.archivio(self.radice, C={"a.pdf": ["Uno"], "b.pdf": ["Due"]})
+        archivio.aggiorna()
+        a, b = (d.pagine[0] for d in archivio.documenti)
+        with patch("soki.orale.materiale", lambda pagine, documenti, massimo: (documenti.append(a.documento.nome), ("testo", ["p. 1"]))[1]):
+            self.assertIs(orale.in_testo([a, b], [])[1]["p. 1"], a)  # b non ci stava: non deve prendere il posto di a
 
     def test_ripasso_a_distanza_di_giorni(self):
         oggi = date(2026, 12, 27)
@@ -587,6 +636,12 @@ class Soki(unittest.TestCase):
             studio.giudica("1", True)  # si può cambiare idea
             self.assertEqual((ripasso.leggi(), voci[1]["giudizio"]), ([], "sapevo"))
             self.assertIn(("ripasso", 0), eventi)
+            for i, v in enumerate(({"domanda": "Interrogami"}, {"domanda": "che intendi?", "citazione": "r"}, {"domanda": "la mia risposta"}), 5):
+                voci.append({"id": str(i), "risposta": f"r{i}", **v})
+                studio.concluso(voci[-1], voci)
+            self.assertEqual([v.get("ripasso", False) for v in voci[5:]], [False, False, True])  # chiedere di un pezzo non è rispondere
+            studio.giudica("7", False)
+            self.assertEqual(ripasso.leggi()[0]["domanda"], "r5")
 
     def test_cartella_che_cambia(self):
         a = self.archivio(self.radice, Controlli={"uno.pdf": ["Pendolo semplice"]})
