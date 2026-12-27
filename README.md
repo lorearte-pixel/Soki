@@ -51,6 +51,19 @@ controllo si ferma e lascia il posto.
 Controlla al massimo sei conti, scelti e trascritti dal modello: **non** il ragionamento, né i conti che non elenca. Se non sa
 rifarne uno, non dice niente. Un "non torna" può anche essere un conto trascritto male: guarda i passaggi.
 
+### Simula l'orale
+
+Nel menu ⋯, "Simula l'orale" ti fa tre domande prese dalle raccolte del corso: i PDF con "domande" oppure "orale" nel nome, dentro la
+cartella del corso. La prima volta Soki le legge e le divide per argomento: ci vogliono alcuni minuti, poi si rifà solo se cambi una
+raccolta. Di ogni raccolta conta le prime pagine, 12 in tutto, e quelle doppie una volta sola.
+
+A ogni risposta segue una domanda di rincalzo. Puoi chiedere un indizio o dire "Non lo so". Alla fine vedi che cosa correggere, con la
+slide accanto; le domande andate male finiscono nel ripasso. **Il giudizio può sbagliare**: confrontalo con la slide e, se non sei
+d'accordo, cambialo con "La sapevo" o "Da rivedere".
+
+Soki chiede solo ciò di cui trova la risposta nelle slide. Salta le domande che richiedono un disegno, come i diagrammi di Bode, e
+quelle sul progetto personale, che non conosce.
+
 ### Ripasso
 
 Dopo la tua risposta a "Interrogami" scegli tu tra "La sapevo" e "Da rivedere". Le domande da rivedere tornano dopo 1, 3, 7, 14 e 30

@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from soki import apri, config, conti, memoria, ripasso
+from soki import apri, config, conti, memoria, orale, ripasso
 from soki.app import App, Ponte
 from soki.corso import Archivio, materiale, parole, percorso, posizione, pulisci
 from soki.dialogo import COPIA, RISPIEGA, Dialogo, contenuto, immagine_url
@@ -446,6 +446,106 @@ class Soki(unittest.TestCase):
             studio.davanti = None
             self.assertIsNone(studio.anticipo(d))
 
+    def test_orale_dalla_raccolta_al_resoconto(self):
+        self.archivio(self.radice, Fisica={"a.pdf": ["Pendolo semplice equazione", "Serbatoio livello acqua", "Circuito elettrico resistenza"],
+                                           "domande orale.pdf": ["Domande", "Domande"], "temporale.pdf": ["Fulmini"]})
+        righe = ["pendolo semplice", "Pendolo semplice", "serbatoio", "circuito", "disegna il circuito", "zebra"]
+        risposte, attesa, giudizi = [], threading.Event(), []
+
+        class Finto:
+            def decidi(self, messaggi, ferma, sistema, formato, ragionamento):
+                chiesto = messaggi if isinstance(messaggi, str) else "\n".join(str(x["content"]) for x in messaggi[-2:])
+                campi = formato["json_schema"]["schema"]["properties"] if formato else {}
+                if "domande" in campi:
+                    risposte.append("pagina")
+                    return json.dumps({"domande": righe})
+                if "argomenti" in campi:
+                    return json.dumps({"argomenti": [{"nome": "Moto", "comprende": ""}, {"nome": "Altro", "comprende": ""}]})
+                if "1" in campi:
+                    return json.dumps({str(i): {"argomento": "Moto" if "endolo" in r else "Altro", "disegno": r.startswith("dis")} for i, r in enumerate(righe, 1)})
+                if "altre_parole" in campi:
+                    testo = chiesto.split('raccolta: "')[1].split('"')[0]
+                    sigle = campi["pagine"]["items"]["enum"]
+                    return json.dumps({"pagine": [] if testo == "zebra" else sigle[:1], "altre_parole": "acqua", "domanda": f"Mi dica: {testo}"})
+                if "esito" in campi:
+                    giudizi.append(ragionamento)
+                    attesa.wait(5)
+                    if ferma.is_set():
+                        return "{"
+                    p = campi["slide"]["items"]["properties"]["pagina"]["enum"][0]
+                    male = "sbaglio" in str(messaggi)
+                    return json.dumps({"slide": [{"pagina": p, "dice": "x"}], "manca": ["y"], "esito": "male" if male else "bene",
+                                       "errori": [{"detto": "sbaglio", "slide_dice": "", "contraddice": True, "correzione": "così", "pagina": p}] if male else []})
+                return "Bene. e perché?" if "rincalzo" in chiesto else "indizio"
+        eventi = []
+
+        def fino_a(fase):
+            fine = time.time() + 5
+            while time.time() < fine:
+                for i, e in enumerate(eventi):
+                    if e["fase"] == fase:
+                        del eventi[:i + 1]
+                        return e
+                time.sleep(0.01)
+            self.fail(f"manca {fase}: {eventi}")
+        with (patch.object(memoria, "MEMORIA", self.radice.parent / "m"), patch("soki.orale.immagine", lambda f, n: png(1, 1, bytes(4))),
+              patch("soki.studio.memoria.impostazioni", lambda **k: {"cartella": str(self.radice)})):
+            o = orale.Orale(Finto(), Studio(lambda *a: None), eventi.append)
+            o.apri()
+            self.assertEqual(fino_a("scelta")["da_leggere"], ["domande orale"])  # "temporale" non è una raccolta
+            o.leggi()
+            scelta = fino_a("scelta")
+            self.assertEqual(risposte, ["pagina"])  # due pagine uguali si leggono una volta
+            self.assertEqual([(a["nome"], a["quante"], a["a_voce"], a["esito"]) for a in scelta["argomenti"]], [("Altro", 4, 3, None), ("Moto", 2, 2, None)])
+            o.comincia(None)
+            d = fino_a("domanda")
+            self.assertEqual((d["n"], d["di"]), (1, 3))
+            self.assertTrue(o.rispondi("uno sbaglio"))
+            self.assertFalse(o.rispondi("troppo presto"))
+            self.assertEqual(fino_a("rincalzo")["testo"], "E perché?")
+            self.assertTrue(o.rispondi("ancora"))
+            fino_a("domanda")  # il primo giudizio è ancora in corso e lascia il posto
+            self.assertTrue(o.rispondi("giusto"))
+            fino_a("rincalzo")
+            attesa.set()
+            self.assertTrue(o.rispondi("sì"))
+            self.assertEqual(fino_a("domanda")["n"], 3)
+            o.indizio()
+            fino_a("indizio")
+            self.assertTrue(o.non_so())
+            voci = fino_a("resoconto")["voci"]
+            self.assertEqual(len(voci), 3)
+            fine = time.time() + 5
+            while any(p["stato"] != "fatta" for p in o.prove) and time.time() < fine:
+                time.sleep(0.01)
+            self.assertEqual([(p["bene"], p["muto"]) for p in o.prove], [(False, False), (True, False), (False, True)])
+            self.assertEqual(set(giudizi), {"a_fondo"})
+            self.assertEqual(o._storia().get("mute", {}).get("Fisica", {}).keys() - {"zebra"}, set())  # nelle slide non c'è: non si chiede
+            self.assertEqual({s["id"] for s in ripasso.leggi()}, {o.prove[0]["id"], o.prove[2]["id"]})
+            self.assertIn("così [p. ", ripasso.leggi()[0]["commento"])
+            o.decide(o.prove[0]["id"], True)  # l'ultima parola è dello studente
+            self.assertEqual([s["id"] for s in ripasso.leggi()], [o.prove[2]["id"]])
+            o.termina()
+            self.assertFalse(o.attivo)
+            o.apri()
+            self.assertIn("argomenti", fino_a("scelta"))  # la raccolta non è cambiata: non si rilegge
+
+    def test_orale_ordine_e_pulizia(self):
+        r = {"argomenti": ["A", "B"], "domande": [{"testo": t, "argomento": a, "disegno": d} for t, a, d in
+                                                  (("a1", "A", False), ("a2", "A", False), ("b1", "B", False), ("b2", "B", True), ("p", orale.PERSONALE, False))]}
+        ordine = [d["testo"] for d in orale.in_ordine(r, {"b1": {"bene": True}}, None)]
+        self.assertEqual((sorted(ordine[:2])[1], sorted(ordine)), ("b1", ["a1", "a2", "b1"]))  # misto: prima un argomento per volta
+        self.assertEqual([d["testo"] for d in orale.in_ordine(r, {"a1": {"bene": False}}, "A")], ["a2", "a1"])
+        self.assertEqual(orale.in_ordine(r, {}, "B", {"b1"}), [])
+        for prima, dopo in (("Bene. Mi dica: perché?", "Mi dica: perché?"), ("Molto bene, e allora?", "E allora?"), ("No, perché?", "Perché?"),
+                            ("Non è bene?", "Non è bene?"), ("Quando vale?", "Quando vale?")):
+            self.assertEqual(orale.senza_commento(prima), dopo)
+        self.assertEqual([orale.barre_rotte(t) for t in (r'{"a": "$\\frac$ e \n"}', r'{"a": "$\frac$"}', r'{"a": "\\\\rho"}', r'{"a": "\\\rho"}')], [False, True, False, True])
+        falso = {"slide": [], "errori": [{"contraddice": False}], "manca": ["x"], "esito": "male"}
+        self.assertEqual((orale.ripulito(falso)["esito"], orale.ripulito(falso)["errori"]), ("in parte", []))
+        self.assertEqual(orale.ripulito({**falso, "esito": "bene"})["manca"], [])
+        self.assertEqual(orale.ripulito({**falso, "esito": "bene"}, muto=True)["esito"], "male")
+
     def test_ripasso_a_distanza_di_giorni(self):
         oggi = date(2026, 12, 27)
 
@@ -617,7 +717,7 @@ class Soki(unittest.TestCase):
     def test_pezzo_allegato_in_attesa_del_testo(self):
         app = Mock()
         app._zona.return_value = [0, 0, 50, 50]
-        app.pannello.dialogo.occupata = False
+        app.pannello.dialogo.occupata = app.orale.attivo = False
         with patch("soki.app.cattura", return_value=b"x"), patch("soki.app.in_primo_piano"):
             App.ritaglia(app)
             foto = immagine_url(b"x")

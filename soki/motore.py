@@ -213,12 +213,14 @@ class Motore:
                             if tipo == "testo")
         return [] if ferma.is_set() else conti.leggi(testo)
 
-    def decidi(self, domanda, ferma, sistema, formato):
-        """Una scelta in JSON, fuori dalla conversazione. Se il modello è spento lo accende."""
+    def decidi(self, domanda, ferma, sistema, formato=None, ragionamento="veloce"):
+        """Una risposta fuori dalla conversazione, in JSON se c'è un `formato`. `domanda` è un testo o già una lista di messaggi.
+        Se il modello è spento lo accende."""
         with self.blocco:
             self._accendi()
-            messaggi = [{"role": "user", "content": domanda}]
-            return "".join(p for tipo, p in self._manda(messaggi, "veloce", ferma, sistema, altro={"response_format": formato, "temperature": 0})
+            messaggi = [{"role": "user", "content": domanda}] if isinstance(domanda, str) else domanda
+            altro = {"temperature": 0, **({"response_format": formato} if formato else {})}
+            return "".join(p for tipo, p in self._manda(messaggi, ragionamento, ferma, sistema, altro=altro)
                            if tipo == "testo")
 
     def _manda(self, messaggi, ragionamento, ferma, sistema, massimo=None, altro=None):

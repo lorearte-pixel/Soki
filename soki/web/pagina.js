@@ -207,9 +207,7 @@ async function apriAlbero() {
 const azioni = {
   stato: (t) => { $("stato").textContent = t; },
   guardo: (g) => {
-    $("guardo").firstChild.textContent = g.titolo || "Nessuna slide";
-    $("guardo").lastChild.textContent = g.sotto;
-    $("guardo").title = `${g.titolo}\n${g.sotto}`.trim();
+    if (fase) guardato = [g.titolo || "Nessuna slide", g.sotto]; else insegna(g.titolo || "Nessuna slide", g.sotto);
     if (g.titolo) $("benvenuto").lastChild.replaceChildren("Sto guardando ", nodo("b", "", g.titolo), nodo("br"), g.sotto);
   },
   pulisci: () => { $("testo").replaceChildren(); $("altrove").hidden = true; citaPezzo(null); },
@@ -267,6 +265,7 @@ const azioni = {
   },
   cartella: (c) => { $("cartella").title = `I PDF in ${c}`; },
   fonti: (f) => { fonti = f; },
+  orale: (d) => orale[d.fase](d),
   allega: (dati) => { allega(dati); $("campo").focus(); },
   fuoco: () => $("campo").focus(),
 };
@@ -340,7 +339,7 @@ let attesaPronte = 0;
 function pronte(su, ritardo = 0) {
   clearTimeout(attesaPronte);
   if (ritardo) { attesaPronte = setTimeout(pronte, ritardo, su); return; }
-  su = (su || !$("testo").childElementCount && !$("campo").value.trim()) && !occupata && !cita;  // senza conversazione restano in vista
+  su = (su || !$("testo").childElementCount && !$("campo").value.trim()) && !occupata && !cita && !fase;  // senza conversazione restano in vista
   $("pronte").classList.toggle("su", su);
   $("pronte").inert = !su;
 }
@@ -387,6 +386,7 @@ async function manda(domanda, pulsante) {
 }
 
 async function invia() {
+  if (fase) { rispondiOrale(); return; }
   if (occupata) { api.ferma(); return; }
   const v = $("campo").value.trim();
   if (v) { if (await manda(v, false)) { $("campo").value = ""; anteprimaFormula(); } }
@@ -414,6 +414,7 @@ window.addEventListener("pywebviewready", async () => {
   rispiega = c.rispiega;
   preparaPronte();
   preparaEvidenzia();
+  preparaOrale();
   const ora = new Date().getHours();
   $("benvenuto").children[1].textContent = ora < 5 || ora > 17 ? "Buonasera" : ora < 13 ? "Buongiorno" : "Buon pomeriggio";
   $("benvenuto").lastChild.textContent = c.tipo === "cattura" ? "Cattura una zona dello schermo e chiedimi che cosa vuoi sapere." : "Apri una slide nel browser e chiedi.";

@@ -19,6 +19,7 @@ from . import config, ripasso
 from .config import RADICE
 from .dialogo import COPIA, RISPIEGA, Dialogo, immagine_url
 from .motore import SISTEMA, Motore
+from .orale import Orale
 from .studio import LARGO, SPAZIO, PEZZO, PRONTE as PRONTE_STUDIO, SISTEMA as SISTEMA_STUDIO, Studio
 from .windows import (TastiRapidi, accanto, area_di_lavoro, cattura, coordinate_vere, finestra_attiva, in_primo_piano, inizio_pagina,
                       negli_appunti, scala, sistema_finestra)
@@ -121,6 +122,36 @@ class Ponte:
     def spegni(self):
         self._app.spegni()
 
+    # --- orale ---
+
+    def orale(self, corso=None):
+        self._app.apri_orale(str(corso) if corso else None)
+
+    def orale_leggi(self):
+        self._app.orale.leggi()
+
+    def orale_comincia(self, argomento):
+        self._app.orale.comincia(str(argomento) if argomento else None)
+
+    def orale_rispondi(self, testo):
+        return self._app.orale.rispondi(str(testo)[:6000])
+
+    def orale_non_so(self):
+        return self._app.orale.non_so()
+
+    def orale_indizio(self):
+        self._app.orale.indizio()
+
+    def orale_riprova(self):
+        self._app.orale.riprova()
+
+    def orale_decide(self, codice, bene):
+        self._app.orale.decide(str(codice), bool(bene))
+
+    def orale_termina(self):
+        self._app.letta = None  # il modello ha messo da parte la slide: va riletta
+        self._app.orale.termina()
+
 
 class Finestra:
     def __init__(self, app, tipo, titolo, **opzioni):
@@ -162,6 +193,7 @@ class App:
         self.studio = Studio(self.pannello.invia)
         self.pannello.dialogo = Dialogo(self.motore, self.pannello.invia, SISTEMA_STUDIO, PRONTE_STUDIO,
                                         lambda d: self.studio.guarda(self.pannello.dialogo, d), negli_appunti, self.studio.concluso, self.studio.contati, self._apre, self._riprende)
+        self.orale = Orale(self.motore, self.studio, lambda dato: self.pannello.invia("orale", dato))
         self.pannello.web.events.closed += self.esci
         self.ritaglio.web.events.closing += self._nascondi_cattura
 
@@ -190,7 +222,7 @@ class App:
         """Controlla a che pagina si è, leggendo il numero dal browser. Se ci si ferma, la fa leggere al modello in anticipo."""
         prima, lettore = None, None
         while not self.fine.wait(1.5):
-            if not self.pannello.dialogo.occupata:
+            if not self.pannello.dialogo.occupata and not self.orale.attivo:
                 try:
                     if self.studio.segui():
                         self.lavori.put(lambda: self.studio.mostra(self.pannello.dialogo))
@@ -279,7 +311,15 @@ class App:
     def apri_studio(self):
         self.studio.aggancia(self.pannello.dialogo.occupata)
         self._mostra(self.pannello)
-        self.studio.mostra(self.pannello.dialogo)
+        if not self.orale.attivo:
+            self.studio.mostra(self.pannello.dialogo)
+
+    def apri_orale(self, corso=None):
+        if self.pannello.dialogo.occupata:
+            self.avvisa("Sto ancora rispondendo: premi prima Ferma.")
+            return
+        self.pannello.dialogo.verifica.set()
+        self.orale.apri(corso)
 
     def scegli_cartella(self):
         ora = self.studio.archivio.cartella
@@ -291,6 +331,9 @@ class App:
         """Sceglie un pezzo di slide. Se la domanda è già scritta parte subito; altrimenti il pezzo resta allegato e la si scrive."""
         if self.pannello.dialogo.occupata:
             self.avvisa("Sto ancora rispondendo: premi Ferma prima di scegliere un pezzo.")
+            return
+        if self.orale.attivo:
+            self.avvisa("Sei all'orale: premi prima Termina.")
             return
         if not self.studio.finestra:
             self.apri_studio()

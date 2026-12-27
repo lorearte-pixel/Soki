@@ -37,7 +37,7 @@ header { display: flex; align-items: center; gap: 4px; padding: 10px 12px; }
 #menu button:hover { background: #323232; }
 #spegni:not(:first-child) { margin-top: 4px; border-top: 1px solid var(--bordo); border-radius: 0 0 9px 9px; }
 header #cattura { display: inline-flex; align-items: center; gap: 8px; border-radius: 99px; }
-body.cattura :is(#appunti, #cartella, #ricomincia) { display: none; }
+body.cattura :is(#simula, #appunti, #cartella, #ricomincia) { display: none; }
 #altrove { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 12px; font-size: 13.5px;
   background: var(--piano); border-bottom: 1px solid var(--bordo); }
 #altrove button { padding: 3px 10px; }
@@ -259,4 +259,51 @@ footer { position: relative; padding: 0 12px 8px; }
 .occupata #invio .ferma { transform: scale(.7); opacity: 1; }
 .occupata #invio .freccia { transform: translateY(-14px); opacity: 0; }
 #stato { min-height: 20px; margin-top: 6px; text-align: center; font-size: 12.5px; color: var(--tenue); }
+/* L'orale prende il posto della conversazione, che resta com'era. */
+#orale, #termina, #aiuti { display: none; }
+body.orale :is(#testo, #benvenuto, #altrove, #pronte, #pensaci, header .icona), body.orale:not([data-fase=domande]) footer { display: none !important; }
+body.orale #orale { display: block; flex: 1; min-height: 0; overflow-y: auto; padding: 6px 16px 24px; user-select: text; scrollbar-width: thin; scrollbar-color: #444 transparent; }
+body.orale #termina { display: block; padding: 4px 13px; border-radius: 99px; background: none; }
+body.orale #riquadro { grid-template-columns: 1fr auto; padding-left: 18px; }
+body.orale[data-fase=domande] #orale { padding-bottom: 54px; }
+#orale h1 { margin: 10px 0 2px; font-size: 22px; font-weight: 600; }
+#orale .sotto { margin: 0 0 18px; color: var(--tenue); }
+.passo { color: var(--tenue); }
+.corsi { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.corsi button { border-radius: 99px; background: none; }
+.corsi .scelto { border-color: var(--accento); }
+.argomento { display: grid; grid-template-columns: 1fr 80px 84px; align-items: center; gap: 12px; width: 100%; padding: 8px 12px; text-align: left; white-space: normal; background: none; border-color: transparent; border-radius: 11px; }
+.argomento:hover:enabled { background: var(--piano); }
+.argomento[aria-pressed=true] { border-color: var(--accento); background: rgb(224 186 102 / .09); }
+.argomento small { text-align: right; font-size: 12.5px; color: var(--tenue); }
+.argomento small.bene, #orale h2 .bene { color: var(--slide); }
+.argomento small.rivedere, #orale h2 .rivedere { color: var(--piu); }
+.quanto { height: 5px; overflow: hidden; background: var(--bordo); border-radius: 9px; }
+.quanto i { display: block; height: 100%; background: var(--accento); border-radius: 9px; transform-origin: 0 0; animation: cresce .7s var(--dolce); }
+@keyframes cresce { from { transform: scaleX(0); } }
+.via { display: block; width: 100%; margin: 20px 0 6px; padding: 11px; font-weight: 600; color: var(--sopra); background: var(--accento); border: 0; border-radius: 99px; }
+.via:hover { filter: brightness(1.08); }
+.divisorio { display: flex; align-items: center; gap: 10px; margin: 22px 0 4px; font-size: 12.5px; color: var(--tenue); }
+.divisorio::before, .divisorio::after { content: ""; flex: 1; border-top: 1px solid var(--bordo); }
+.prof { width: fit-content; max-width: 88%; margin: 16px 0 10px; padding: 9px 14px; background: var(--piano); border: 1px solid var(--bordo); border-radius: 14px 14px 14px 4px; animation: entra .32s var(--dolce); }
+.prof p:last-child, .indizio p, .riga p { margin: 0; }
+.indizio { margin: 4px 0 8px; padding-left: 11px; font-size: 14px; color: var(--tenue); border-left: 2px solid var(--accento); animation: entra .3s var(--dolce); }
+.guaio { margin: 14px 0; padding: 11px 14px; background: var(--piano); border-radius: 11px; }
+body.orale #aiuti { position: absolute; z-index: 1; left: 12px; bottom: calc(100% + 2px); display: flex; gap: 7px; opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity .2s, transform .25s var(--dolce); }
+body.orale #aiuti.su { opacity: 1; transform: none; pointer-events: auto; }
+#aiuti button { padding: 5px 13px; font-size: 13.5px; border-radius: 99px; }
+.voto { margin: 0 0 10px; padding: 13px 15px; background: var(--piano); border: 1px solid var(--bordo); border-radius: 14px; animation: sale .45s var(--dolce) both; }
+#orale .voto h2 { align-items: baseline; margin: 0 0 7px; font-weight: 600; }
+.voto h2::before { display: none; }
+.voto h2 small { flex: none; margin-left: auto; font-size: 12.5px; font-weight: 400; color: var(--tenue); }
+.voto[data-stato=valuto] h2 small { animation: punti 1.6s infinite; }
+.riga { display: flex; gap: 8px; margin-bottom: 6px; font-size: 14px; }
+.riga > b { flex: none; width: 14px; }
+.riga > div { min-width: 0; flex: 1; }
+.riga.bene > b { color: var(--slide); }
+.riga.male > b { color: var(--piu); }
+.voto details { margin: 8px 0; font-size: 14px; }
+.voto summary { cursor: pointer; color: var(--tenue); }
+.voto details div { margin-top: 6px; }
+.voto img { display: block; width: 100%; margin-top: 10px; border-radius: 8px; cursor: zoom-in; }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after, ::backdrop { transition: none !important; animation: none !important; } }
