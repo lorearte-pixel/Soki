@@ -25,7 +25,7 @@ from .windows import (TastiRapidi, accanto, area_di_lavoro, cattura, coordinate_
 
 WEB = Path(__file__).parent / "web"
 PAGINA, ICONA = str(WEB / "pagina.html"), str(WEB / "icona.ico")
-FONDO = "#16181d"
+FONDO = "#181818"
 PRONTE = (("Spiega", "Spiegami che cosa si vede e che cosa significa."),
           ("Che errore è?", "Che problema o errore si vede? Dimmi la causa più probabile e che cosa fare, passo per passo."),
           ("Traduci", "Traduci in italiano tutto il testo che si vede."),

@@ -14,7 +14,7 @@ function nodo(nome, classe, contenuto) {
 
 function formula(valore, blocco) {
   const n = nodo(blocco ? "div" : "span", blocco ? "formula blocco" : "formula");
-  katex.render(valore, n, { displayMode: blocco, throwOnError: false, strict: "ignore", trust: false, errorColor: "#e5a05c" });
+  katex.render(valore, n, { displayMode: blocco, throwOnError: false, strict: "ignore", trust: false, errorColor: "#ee917e" });
   n.title = "Clic per copiare il LaTeX";
   n.onclick = () => ganci.copia(valore);
   return n;
