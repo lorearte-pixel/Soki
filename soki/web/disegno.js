@@ -1,4 +1,4 @@
-// Mostra il testo di Qwen4: titoli, elenchi, formule. Usato dal pannello e dalla pagina degli appunti.
+// Mostra il testo del modello: titoli, elenchi, formule. Usato dal pannello e dalla pagina degli appunti.
 "use strict";
 const TITOLI = { "DALLA SLIDE": "slide", "DAL CORSO": "corso", "IN PIÙ": "piu" };
 // Ciò che cambia tra le due pagine. I collegamenti sono attivi solo negli appunti, dove li scrive il programma.

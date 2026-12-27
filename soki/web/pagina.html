@@ -11,7 +11,7 @@
 <header>
   <button id="cattura" title="Cattura una zona qualsiasi dello schermo (Ctrl+Alt+Q)">Cattura</button>
   <button id="appunti">Appunti</button><button id="cartella" title="Scegli la cartella con i PDF dei tuoi corsi, una sottocartella per corso">Cartella</button><button id="ricomincia" hidden>Ricomincia</button>
-  <span id="guardo"></span><button id="spegni" title="Spegne Qwen4 e libera la scheda video. Si riaccende alla prossima domanda.">Spegni</button>
+  <span id="guardo"></span><button id="spegni" title="Spegne il modello e libera la scheda video. Si riaccende alla prossima domanda.">Spegni</button>
 </header>
 <img id="anteprima" alt="Zona catturata" hidden>
 <div id="altrove" hidden><span id="dove"></span><button id="mostra">Mostra</button></div>
@@ -21,6 +21,7 @@
   <img id="foglio" alt="Pagina del corso">
 </dialog>
 <footer>
+  <button id="tendina" aria-label="Pulsanti" aria-controls="pronte" aria-expanded="true"></button>
   <div id="pronte"></div>
   <div id="prova" hidden></div>
   <div id="riga"><textarea id="campo" rows="1" placeholder="Scrivi una domanda, anche con formule: $e^{At}$" aria-label="Domanda"></textarea><button id="invio">Chiedi</button></div>

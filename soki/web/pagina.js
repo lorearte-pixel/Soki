@@ -9,7 +9,7 @@ function breve(nome) {
   return resto.length && corso !== fonti.documenti[0].split("/")[0] ? `${corso} · ${file}` : file;
 }
 
-// Solo le pagine davvero date a Qwen4 diventano un pulsante: una citazione inventata resta segnata come tale.
+// Solo le pagine davvero date al modello diventano un pulsante: una citazione inventata resta segnata come tale.
 function rimando(r) {
   if (!fonti.sigle.includes(r.sigla)) {
     const n = nodo("span", "inventata", `[${r.sigla}?]`);
@@ -112,6 +112,16 @@ function anteprimaFormula() {
   $("campo").style.height = Math.min($("campo").scrollHeight + 2, 140) + "px";
 }
 
+// I pulsanti in basso si possono nascondere; chi era in fondo alla conversazione ci resta.
+function tendina(chiusa) {
+  const t = $("testo"), inFondo = t.scrollHeight - t.scrollTop - t.clientHeight < 40;
+  $("pronte").hidden = chiusa;
+  $("tendina").textContent = chiusa ? "▲" : "▼";
+  $("tendina").title = chiusa ? "Mostra i pulsanti" : "Nascondi i pulsanti";
+  $("tendina").setAttribute("aria-expanded", String(!chiusa));
+  if (inFondo) t.scrollTop = t.scrollHeight;
+}
+
 async function invia() {
   if (occupata) { api.ferma(); return; }
   const v = $("campo").value.trim();
@@ -132,6 +142,9 @@ window.addEventListener("pywebviewready", async () => {
     if (pezzo) b.title = "Trascina un rettangolo sulla slide (Ctrl+Alt+P). Se hai scritto una domanda, userò quella.";
     $("pronte").append(b);
   }
+  tendina(c.chiusa);
+  $("tendina").onclick = () => { const chiusa = !$("pronte").hidden; tendina(chiusa); api.tendina(chiusa); };
+  $("spegni").hidden = !c.spegnibile;
   $("cattura").onclick = () => api.cattura();
   $("spegni").onclick = () => api.spegni();
   $("appunti").onclick = () => api.appunti();

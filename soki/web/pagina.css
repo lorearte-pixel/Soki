@@ -67,7 +67,9 @@ hr { border: 0; border-top: 1px solid var(--bordo); margin: 26px 0; }
     --slide: #1a6b3c; --piu: #a65b00; }
   h2, h3 { break-after: avoid; }
 }
-footer { padding: 10px 12px; border-top: 1px solid var(--bordo); }
+footer { padding: 0 12px 10px; border-top: 1px solid var(--bordo); }
+#tendina { display: block; margin: 2px 0 2px auto; padding: 2px 8px; font-size: 14px; line-height: 1; color: var(--tenue); background: none; border: 0; }
+#tendina:hover { color: var(--accento); }
 #pronte { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 #pronte button { flex: 1 1 auto; }
 #prova { padding: 6px 10px; margin-bottom: 6px; border: 1px dashed var(--bordo); border-radius: 7px; max-height: 120px; overflow: auto; }

@@ -271,7 +271,7 @@ def immagine(file, numero):
 
 
 def materiale(pagine, documenti, massimo):
-    """Il testo da dare a Qwen4, entro `massimo` caratteri, e le sigle delle pagine che ci sono entrate.
+    """Il testo da dare al modello, entro `massimo` caratteri, e le sigle delle pagine che ci sono entrate.
 
     `documenti` sono i nomi già usati nella conversazione: il primo è quello aperto (anche vuoto) e si cita "p. 12", gli
     altri con una lettera, "B p. 3". Quelli nuovi vengono aggiunti."""

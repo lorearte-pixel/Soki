@@ -1,4 +1,5 @@
 {
+  "nome": "Qwen4",
   "server": "C:/llama.cpp/llama-server.exe",
   "modello": "modelli/Qwen4-35B-A3B-00001-of-00002.gguf",
   "occhi": "modelli/mmproj-Qwen4-35B-A3B-BF16.gguf",

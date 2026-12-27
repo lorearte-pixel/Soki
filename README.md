@@ -1,3 +1,5 @@
+<img src="soki/web/icona.png" width="96" alt="Icona di Soki">
+
 # Soki
 
 A private, local AI study companion for Windows. It sits next to your lecture slides, sees the page you are on, searches
@@ -7,13 +9,13 @@ runs on your own PC. The interface is in Italian.
 ---
 
 Soki è un pannello accanto alle slide. Vede la pagina che stai leggendo, cerca negli altri PDF dei tuoi corsi e risponde con
-formule impaginate e rimandi alle pagine. Il modello è Qwen4 35B, acceso in locale con llama.cpp: slide, domande e appunti
-non escono dal computer.
+formule impaginate e rimandi alle pagine. Il modello lo scegli tu, purché legga le immagini, e gira in locale: slide,
+domande e appunti non escono dal computer.
 
 ## Come si usa
 
 1. Avvia `Soki.cmd` e apri un PDF in Chrome: il pannello si aggancia da solo. Con altri programmi premi `Ctrl+Alt+S`.
-2. Premi un pulsante o scrivi una domanda. A ogni domanda Soki guarda la pagina che c'è in quel momento.
+2. Premi un pulsante o scrivi una domanda. I pulsanti si nascondono con il triangolino in alto a destra, sopra di loro. A ogni domanda Soki guarda la pagina che c'è in quel momento.
 
 | Tasto | Che cosa fa |
 |---|---|
@@ -61,15 +63,39 @@ da solo dei file aggiunti o tolti.
 
 ## Installazione
 
-Serve Windows 11, Python 3.14, [llama.cpp](https://github.com/ggml-org/llama.cpp) con CUDA e un modello che legga anche le
-immagini, con il suo file `mmproj`. Provato con una scheda da 12 GB e 32 GB di RAM: Qwen4 acceso usa circa 18 GB di RAM e
-quasi tutta la scheda.
+Servono Windows 11, Python 3.14 e un modello che legga anche le immagini. Scegli uno dei due modi, poi avvia `Soki.cmd`: la
+prima volta scarica due componenti in `.venv`; poi internet non serve.
 
-1. Copia `config.example.json` in `config.json` e scrivi dove si trovano `llama-server.exe` e i due file del modello.
-2. Avvia `Soki.cmd`. La prima volta scarica due componenti in `.venv`; poi internet non serve.
+### Con Ollama, LM Studio o simili
 
-In `config.json`, `minuti_fermo` è dopo quanto Qwen4 si spegne da solo, `argomenti` sono opzioni in più per `llama-server` e
-`pause` sono gli orari in cui lasciare libera la scheda video. Soki non parte se un altro `llama-server` è acceso.
+Va bene ogni programma compatibile con le API di OpenAI. Copia `config.esterno.example.json` in `config.json` e scrivi:
+
+- `indirizzo`: di solito `http://127.0.0.1:11434/v1` per Ollama e `http://127.0.0.1:1234/v1` per LM Studio;
+- `modello`: il nome che ha in quel programma. Se è sbagliato, Soki elenca quelli disponibili;
+- `contesto`: lo stesso impostato in quel programma, meglio almeno 16384. **Controllalo:** se lì è più piccolo, il programma può
+  tagliare le slide senza avvisare.
+
+Il programma lo accendi e lo spegni tu, quindi il pulsante "Spegni" non c'è. Se l'indirizzo non è di questo PC, le slide escono
+dal computer. `chiave` serve solo se il programma ne chiede una.
+
+### Con llama.cpp, acceso e spento da Soki
+
+Copia `config.example.json` in `config.json` e scrivi dove si trovano `llama-server.exe`
+([llama.cpp](https://github.com/ggml-org/llama.cpp)), il modello (`modello`) e il suo file `mmproj` (`occhi`). `minuti_fermo` è dopo
+quanto il modello si spegne da solo, `argomenti` sono opzioni in più per `llama-server`: quelle dell'esempio sono per Qwen4, con un
+altro modello parti da `[]`. Soki non parte se un altro `llama-server` è acceso.
+
+Provato con Qwen4 35B, una scheda da 12 GB e 32 GB di RAM: usa circa 18 GB di RAM e quasi tutta la scheda.
+
+### In tutti e due i casi
+
+- `nome` è come chiamare il modello nei messaggi, `pause` sono gli orari in cui lasciare libera la scheda video.
+- `ragionamento` è ciò che si aggiunge alla richiesta per una risposta normale (`veloce`) e per "Pensaci di più" (`a_fondo`), perché
+  ogni modello ha il suo modo. Con llama.cpp, se manca, vale quello di Qwen4; con gli altri programmi non si aggiunge niente e
+  "Pensaci di più" permette solo risposte più lunghe. Esempio per i modelli che si regolano con `enable_thinking`:
+
+      "ragionamento": {"veloce": {"chat_template_kwargs": {"enable_thinking": false}},
+                       "a_fondo": {"chat_template_kwargs": {"enable_thinking": true}}}
 
 ## Per chi ci mette le mani
 
@@ -82,7 +108,8 @@ In `config.json`, `minuti_fermo` è dopo quanto Qwen4 si spegne da solo, `argome
 | `corso.py` | Lettura da Chrome, testo dei PDF, ricerca delle pagine |
 | `memoria.py` | Conversazioni e appunti |
 | `dialogo.py` | Domande e risposte, in comune tra le due finestre |
-| `motore.py`, `server.py`, `config.py` | Accensione, spegnimento e impostazioni di Qwen4 |
+| `motore.py` | Richieste al modello e risposte |
+| `server.py`, `config.py` | Dove gira il modello (acceso da Soki o da altri) e impostazioni |
 | `windows.py`, `velo.py` | Cattura dello schermo e scelta del rettangolo |
 | `web/` | Aspetto e formule, con [KaTeX](https://katex.org) 0.19.4 (licenza MIT, incluso) |
 

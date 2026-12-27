@@ -1,6 +1,5 @@
 """Domande e risposte su un'immagine, senza finestre: la parte in comune tra cattura e compagno di studio."""
 import base64
-import struct
 import threading
 import time
 
@@ -8,37 +7,13 @@ from .motore import Occupato
 
 COPIA = "Copia il testo"  # questa risposta finisce anche negli appunti
 
-LIMITE = {"low": 28000, "high": 17000}  # caratteri di conversazione, per restare con la risposta nei 16384 token di Qwen4
-
-
-def peso(contenuto):
-    """Caratteri di un messaggio; un'immagine conta in base alla sua grandezza (circa un token ogni 28x28 pixel)."""
-    if isinstance(contenuto, str):
-        return len(contenuto)
-    totale = 0
-    for c in contenuto:
-        if c["type"] == "text":
-            totale += len(c["text"])
-        else:
-            largo, alto = struct.unpack(">II", base64.b64decode(c["image_url"]["url"].split(",", 1)[1][:32])[16:24])
-            totale += largo * alto * 3 // 784
-    return totale
-
-
-def accorcia(messaggi, limite):
-    """Se la conversazione è troppo lunga toglie gli scambi più vecchi, mai il primo (ha la pagina) né l'ultima domanda."""
-    messaggi = list(messaggi)
-    while len(messaggi) > 3 and sum(peso(m["content"]) for m in messaggi) > limite:
-        del messaggi[2:4]
-    return messaggi
-
 
 def immagine_url(png):
     return "data:image/png;base64," + base64.b64encode(png).decode()
 
 
 def contenuto(testo, *immagini):
-    """Il messaggio per Qwen4: prima le immagini, poi il testo."""
+    """Il messaggio per il modello: prima le immagini, poi il testo."""
     immagini = [i for i in immagini if i]
     return [*({"type": "image_url", "image_url": {"url": i}} for i in immagini), {"type": "text", "text": testo}] if immagini else testo
 
@@ -79,14 +54,14 @@ class Dialogo:
         self.invia("occupata", True)
         self.invia("domanda", {"testo": domanda, "ritaglio": ritaglio})
         threading.Thread(target=self._rispondi, daemon=True, args=(
-            [*self.messaggi, {"role": "user", "content": nuovo}], "high" if meglio else "low", self.ferma,
+            [*self.messaggi, {"role": "user", "content": nuovo}], "a_fondo" if meglio else "veloce", self.ferma,
             pulsante and domanda == COPIA, {"id": f"{time.time_ns():x}", "domanda": domanda, "ritaglio": ritaglio})).start()
         return True
 
     def _rispondi(self, messaggi, ragionamento, ferma, da_copiare, voce):
         testo, motivo, errore = "", None, None
         try:
-            for tipo, pezzo in self.motore.chiedi(accorcia(messaggi, LIMITE[ragionamento]), ragionamento, ferma, self.sistema):
+            for tipo, pezzo in self.motore.chiedi(messaggi, ragionamento, ferma, self.sistema):
                 if tipo == "testo":
                     testo += pezzo
                     self.invia("pezzo", pezzo)
@@ -107,7 +82,8 @@ class Dialogo:
             except OSError as e:
                 errore = f"Risposta non salvata: {e}"
             self.invia("voce", voce["id"])
-        self.invia("stato", errore or ("Fermato." if ferma.is_set() else "Risposta tagliata: era troppo lunga." if motivo == "length"
+        self.invia("stato", errore or ("Fermato." if ferma.is_set() else "Ha ragionato troppo a lungo senza arrivare alla risposta: riprova." if motivo == "length" and not testo
+                                       else "Risposta tagliata: era troppo lunga." if motivo == "length"
                                        else "Testo copiato negli appunti: incollalo con Ctrl+V." if da_copiare
                                        else "Puoi continuare a chiedere."))
         self.occupata = False

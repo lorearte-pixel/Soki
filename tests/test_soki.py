@@ -3,17 +3,19 @@ import shutil
 import struct
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
 import zlib
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 from soki import config, memoria
 from soki.app import Ponte
 from soki.corso import Archivio, materiale, parole, percorso, pulisci
-from soki.dialogo import COPIA, Dialogo, accorcia, contenuto, immagine_url
-from soki.motore import Occupato, pezzi
+from soki.dialogo import COPIA, Dialogo, contenuto, immagine_url
+from soki.motore import Motore, Occupato, accorcia, corpo, limite, pezzi, separa
 from soki.studio import altra_slide
 from soki.server import Server
 from soki.velo import rettangolo
@@ -68,6 +70,91 @@ class Soki(unittest.TestCase):
         comando = Server(letta, self.radice).comando()
         self.assertEqual(comando[comando.index("--host") + 1], "127.0.0.1")  # mai visibile dalla rete
 
+    def test_impostazioni_per_un_programma_gia_acceso(self):
+        file = self.radice / "config.json"
+
+        def letta(**dati):
+            file.write_text(json.dumps(dati), encoding="utf-8")
+            return config.leggi(file)
+        for scritto, vero in (("http://127.0.0.1:11434", "http://127.0.0.1:11434/v1"), ("http://127.0.0.1:1234/v1/", "http://127.0.0.1:1234/v1")):
+            self.assertEqual(letta(indirizzo=scritto)["indirizzo"], vero)
+        self.assertEqual(letta(indirizzo="http://a", ragionamento={"a_fondo": {"x": 1}})["ragionamento"], {"veloce": {}, "a_fondo": {"x": 1}})
+        for sbagliato in ("127.0.0.1:11434", "http://a:porta", 5):
+            with self.assertRaisesRegex(config.ConfigErrata, "indirizzo"):
+                letta(indirizzo=sbagliato)
+
+    def test_richiesta_adattata_al_modello(self):
+        base = {"contesto": 16384, "ragionamento": config.RAGIONAMENTO}
+        m = [{"role": "user", "content": "ciao"}]
+        c = corpo(base, None, m, "a_fondo", "s")
+        self.assertEqual((c["max_tokens"], c["chat_template_kwargs"]), (8000, {"reasoning_effort": "high"}))
+        self.assertNotIn("model", c)
+        c = corpo({"contesto": 8192, "ragionamento": {"veloce": {"temperature": 1}}}, "altro", m, "veloce", "s")
+        self.assertEqual((c["model"], c["temperature"], c["max_tokens"]), ("altro", 1, 3000))
+        self.assertEqual((limite(16384, 3000), limite(16384, 8000)), (27999, 16999))
+
+    def test_ragionamento_lasciato_nel_testo(self):
+        def esito(*testi):
+            uniti = {"pensiero": "", "testo": ""}
+            for tipo, pezzo in separa([*(("testo", t) for t in testi), ("fine", "stop")]):
+                if tipo != "fine":
+                    uniti[tipo] += pezzo
+            return uniti["pensiero"], uniti["testo"]
+        self.assertEqual(esito("<th", "ink>mm", "m</thi", "nk>\n\nCi", "ao"), ("mmm", "Ciao"))
+        self.assertEqual(esito("Se $a", "<b$ e <think>"), ("", "Se $a<b$ e <think>"))
+        self.assertEqual(esito("<"), ("", "<"))
+
+    def test_collegamento_a_un_programma_gia_acceso(self):
+        ricevute, nomi = [], ["gemma:latest"]
+
+        class Finto(BaseHTTPRequestHandler):
+            def manda(self, dati, stato=200):
+                self.send_response(stato)
+                self.end_headers()
+                self.wfile.write(dati)
+
+            def do_GET(self):
+                self.manda(json.dumps({"data": [{"id": n} for n in nomi] or None}).encode())
+
+            def do_POST(self):
+                ricevute.append((self.path, self.headers["Authorization"], json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+                if ricevute[-1][2]["messages"][-1]["content"] == "foto":
+                    return self.manda(b'{"error": "this model does not support image input"}', 400)
+                self.manda(riga(choices=[{"delta": {"reasoning": "mm"}}]) + riga(choices=[{"delta": {"content": "ok"}, "finish_reason": "stop"}]))
+
+            def log_message(self, *a):
+                pass
+        finto = HTTPServer(("127.0.0.1", 0), Finto)
+        threading.Thread(target=finto.serve_forever, daemon=True).start()
+        self.addCleanup(finto.server_close)
+        self.addCleanup(finto.shutdown)
+        file = self.radice / "config.json"
+        motore = Motore()
+        self.addCleanup(motore.chiudi)
+        leggi = config.leggi
+
+        def chiedi(testo="ciao", **dati):
+            file.write_text(json.dumps({"indirizzo": f"http://127.0.0.1:{finto.server_port}", **dati}), encoding="utf-8")
+            with patch("soki.config.leggi", lambda: leggi(file)):
+                return list(motore.chiedi([{"role": "user", "content": testo}], "veloce", threading.Event()))
+        self.assertEqual(chiedi(modello="gemma", chiave="k"), [("pensiero", "mm"), ("testo", "ok"), ("fine", "stop")])
+        self.assertEqual((ricevute[0][0], ricevute[0][1], ricevute[0][2]["model"]), ("/v1/chat/completions", "Bearer k", "gemma"))
+        chiedi()  # un solo modello: non serve scriverne il nome
+        self.assertEqual((ricevute[1][1], ricevute[1][2]["model"]), (None, "gemma:latest"))
+        motore.spegni()  # non è nostro: non si tocca
+        with self.assertRaisesRegex(Occupato, "non legga le immagini"):
+            chiedi("foto")
+        with self.assertRaisesRegex(Occupato, "“altro”.*gemma:latest"):
+            chiedi(modello="altro")
+        nomi.append("qwen")
+        with self.assertRaisesRegex(Occupato, "Scegli il modello.*gemma:latest, qwen"):
+            chiedi()
+        nomi.clear()
+        with self.assertRaisesRegex(Occupato, "nessun modello"):
+            chiedi()
+        with self.assertRaisesRegex(Occupato, "Nessuno risponde"):
+            chiedi(indirizzo="http://127.0.0.1:1")
+
     def test_slide_cambiata_ma_non_per_un_cursore(self):
         def vista(neri, largo=400, alto=300):
             pixel = bytearray(b"\xff" * (largo * alto * 4))
@@ -98,11 +185,11 @@ class Soki(unittest.TestCase):
         chiedi("e poi?", False, True)
         self.assertEqual(copiati, ["risposta"])
         self.assertEqual([len(m) for m, _ in visti], [1, 3])
-        self.assertEqual([r for _, r in visti], ["low", "high"])
+        self.assertEqual([r for _, r in visti], ["veloce", "a_fondo"])
         self.assertEqual(visti[0][0][0]["content"][1]["text"], "Trascrivi")
         self.assertIn(("domanda", {"testo": COPIA, "ritaglio": None}), eventi)
         self.assertEqual([(v["domanda"], v["risposta"]) for v in d.voci], [(COPIA, "risposta"), ("e poi?", "risposta")])
-        # riprendendo da ciò che era salvato, Qwen4 riceve la stessa conversazione
+        # riprendendo da ciò che era salvato, il modello riceve la stessa conversazione
         prima = d.messaggi
         d.nuova_immagine(b"x", voci=d.voci)
         self.assertEqual(d.messaggi, prima)
@@ -224,6 +311,17 @@ class Soki(unittest.TestCase):
         copia.mkdir()
         (copia / "due.pdf").write_text("Serie Fourier", encoding="utf-8")
         self.assertEqual(a.aggiorna(copia / "due.pdf").nome, "Analisi/due.pdf")
+
+    def test_tendina_resta_come_lasciata_in_ogni_finestra(self):
+        app = Mock()
+        app.lavori.put.side_effect = lambda azione: azione()
+        studio, cattura = (Ponte(app, Mock(tipo=t, dialogo=Mock(pronte={}))) for t in ("studio", "cattura"))
+        with patch.object(memoria, "MEMORIA", self.radice / "m"):
+            memoria.impostazioni(cartella="x")
+            for chiusa in (True, False, True):
+                studio.tendina(chiusa)
+                self.assertEqual((studio.configura()["chiusa"], cattura.configura()["chiusa"]), (chiusa, False))
+            self.assertEqual(memoria.impostazioni()["cartella"], "x")
 
     def test_ricomincia_non_tocca_le_slide_dalla_cattura(self):
         app = Mock()

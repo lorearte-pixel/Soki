@@ -146,7 +146,7 @@ class Studio:
         return qui
 
     def _materiale(self, dialogo, qui, domanda):
-        """Le pagine utili non ancora date in questa conversazione, pronte per Qwen4."""
+        """Le pagine utili non ancora date in questa conversazione, pronte per il modello."""
         if qui is None:
             self._aggiorna()
         pagine = self.archivio.collegate(qui, domanda, 5 if qui or dialogo.immagine else 8)

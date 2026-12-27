@@ -1,4 +1,4 @@
-"""Soki, compagno di studio. Risponde Qwen4, tutto in locale.
+"""Soki, compagno di studio. Il modello si sceglie in config.json.
 
 Ctrl+Alt+S  pannello accanto alle slide
 Ctrl+Alt+P  spiegami questo pezzo di slide
@@ -15,6 +15,7 @@ from pathlib import Path
 
 import webview
 
+from . import config, memoria
 from .config import RADICE
 from .dialogo import COPIA, Dialogo, immagine_url
 from .motore import SISTEMA, Motore
@@ -49,7 +50,15 @@ class Ponte:
         self._app, self._finestra = app, finestra
 
     def configura(self):
-        return {"tipo": self._finestra.tipo, "pronte": list(self._finestra.dialogo.pronte), "pezzo": PEZZO}
+        try:
+            spegnibile = not config.leggi().get("indirizzo")
+        except config.ConfigErrata:  # il motivo si dice alla prima domanda
+            spegnibile = True
+        return {"tipo": self._finestra.tipo, "pronte": list(self._finestra.dialogo.pronte), "pezzo": PEZZO, "spegnibile": spegnibile,
+                "chiusa": bool(memoria.impostazioni().get(f"tendina_chiusa_{self._finestra.tipo}"))}
+
+    def tendina(self, chiusa):
+        self._app.lavori.put(lambda: memoria.impostazioni(**{f"tendina_chiusa_{self._finestra.tipo}": bool(chiusa)}))
 
     def pronta(self):
         self._finestra.caricata.set()
@@ -156,7 +165,7 @@ class App:
                 self.avvisa(f"Errore imprevisto: {e!r}")
 
     def _segui(self):
-        """Controlla a che pagina si è. Legge solo il numero da Chrome: non usa Qwen4."""
+        """Controlla a che pagina si è. Legge solo il numero da Chrome: non usa il modello."""
         while not self.fine.wait(1.5):
             if not self.pannello.dialogo.occupata:
                 try:

@@ -1,4 +1,4 @@
-// Dal testo di Qwen4 a pezzi da mostrare. Nessun HTML: il testo del modello resta sempre testo.
+// Dal testo del modello a pezzi da mostrare. Nessun HTML: il testo del modello resta sempre testo.
 "use strict";
 
 // Divide una stringa in {tipo: "testo" | "formula" | "sospesa", valore, blocco}. "sospesa": formula ancora in arrivo.
