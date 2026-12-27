@@ -30,7 +30,7 @@ Le risposte sono divise in parti:
   il modello non ha ricevuto: da ignorare.
 - **IN PIÙ:** ciò che aggiunge il modello. Può contenere errori, anche ben scritti: controllalo.
 
-"Pensaci di più" è più lento, utile per matematica e problemi difficili. "Interrogami" serve per ripassare, ma il commento alla
+La lampadina ("Pensaci di più") è più lenta, utile per matematica e problemi difficili. "Interrogami" serve per ripassare, ma il commento alla
 tua risposta può sbagliare.
 
 Quando ti fermi un paio di secondi su una pagina di un PDF, Soki la fa già leggere al modello, insieme alle pagine vicine: se poi
@@ -80,7 +80,7 @@ più PDF, ti chiede quale. Senza Chrome si apre con il programma predefinito, da
 
 - Ogni pagina di un PDF salvato sul computer conserva la sua conversazione. "Ricomincia" la cancella.
 - "Salva negli appunti" aggiunge la risposta a `Soki\<corso>.md` nella tua cartella utente: è un file di testo che puoi
-  correggere. "Appunti" lo apre nel browser, da stampare o salvare in PDF.
+  correggere. "Appunti", nel menu ⋯, lo apre nel browser, da stampare o salvare in PDF.
 - Se rinomini un PDF, le sue conversazioni non si ritrovano più. Spostarlo non è un problema.
 
 ### Limiti

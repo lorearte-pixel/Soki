@@ -177,7 +177,11 @@ async function apriAlbero() {
 
 const azioni = {
   stato: (t) => { $("stato").textContent = t; },
-  guardo: (t) => { $("guardo").textContent = $("guardo").title = t; },
+  guardo: (g) => {
+    $("guardo").firstChild.textContent = g.titolo;
+    $("guardo").lastChild.textContent = g.sotto;
+    $("guardo").title = `${g.titolo}\n${g.sotto}`;
+  },
   pulisci: () => { $("testo").replaceChildren(); $("altrove").hidden = true; },
   riprendi: (voci) => {
     const adesso = fonti;
@@ -194,7 +198,7 @@ const azioni = {
   },
   voce: (v) => { barra(v.id, false, v.ripasso); $("ricomincia").hidden = false; },
   giudicata: (g) => segnaGiudizio(g.id, g.giudizio),
-  ripasso: (n) => { $("ripasso").hidden = !n; $("ripasso").textContent = `Ripasso (${n})`; },
+  ripasso: (n) => { $("ripasso").hidden = !n; $("ripasso").lastChild.textContent = n; },
   conti: (c) => mostraConti(c.id, c.conti),
   salvata: (id) => { const b = document.querySelector(`[data-voce="${id}"]`); if (b) segna(b); },
   altrove: (a) => {
@@ -214,7 +218,8 @@ const azioni = {
   pezzo: (t) => { testo += t; disegna(risposta, testo, true); },
   occupata: (v) => {
     occupata = v;
-    $("invio").textContent = v ? "Ferma" : "Chiedi";
+    document.body.classList.toggle("occupata", v);
+    $("invio").setAttribute("aria-label", $("invio").title = v ? "Ferma" : "Chiedi");
     document.querySelectorAll("#pronte button").forEach((b) => { b.disabled = v; });
     if (!v && risposta) { if (testo) disegna(risposta, testo, false); else risposta.remove(); risposta = null; }
   },
@@ -242,12 +247,16 @@ function ricevi(eventi) {
   if (inFondo && eventi.some(([n]) => n === "pezzo" || n === "occupata" || n === "conti")) t.scrollTop = t.scrollHeight;
 }
 
+// Il pulsante è d'oro solo quando c'è qualcosa da mandare.
+function segnaInvio() { $("invio").classList.toggle("vuoto", !$("campo").value.trim() && $("allegato").hidden); }
+
 function anteprimaFormula() {
   const v = $("campo").value;
   $("prova").hidden = !dividi(v).some((p) => p.tipo === "formula");
   if (!$("prova").hidden) disegna($("prova"), v, true);
   $("campo").style.height = "auto";
-  $("campo").style.height = Math.min($("campo").scrollHeight + 2, 140) + "px";
+  $("campo").style.height = Math.min($("campo").scrollHeight, 140) + "px";
+  segnaInvio();
 }
 
 // I pulsanti in basso si possono nascondere; chi era in fondo alla conversazione ci resta.
@@ -265,6 +274,7 @@ function allega(dati) {
   $("allegato").hidden = !dati;
   if (dati) $("allegato").firstChild.src = dati; else $("allegato").firstChild.removeAttribute("src");
   $("campo").placeholder = dati ? "Aggiungi una domanda, o premi Invio" : domandaVuota;
+  segnaInvio();
 }
 const domandaVuota = $("campo").placeholder;
 
@@ -302,6 +312,12 @@ window.addEventListener("pywebviewready", async () => {
   tendina(c.chiusa);
   $("tendina").onclick = () => { const chiusa = !$("pronte").hidden; tendina(chiusa); api.tendina(chiusa); };
   $("spegni").hidden = !c.spegnibile;
+  if (c.tipo === "cattura") {  // qui catturare è l'azione principale: sta fuori dal menu
+    $("altro").before($("cattura"));
+    $("altro").hidden = !c.spegnibile;
+    azioni.guardo({ titolo: "Soki", sotto: "Cattura" });
+  }
+  $("menu").onclick = (e) => { if (e.target.closest("button") !== $("ricomincia")) $("menu").hidePopover(); };
   $("cattura").onclick = () => api.cattura();
   $("spegni").onclick = () => api.spegni();
   $("appunti").onclick = () => api.appunti();
@@ -315,12 +331,12 @@ window.addEventListener("pywebviewready", async () => {
   $("cambia").onclick = () => { $("albero").hidePopover(); api.cartella(); };
   $("mostra").onclick = () => api.mostra();
   $("ricomincia").onclick = () => {
-    const b = $("ricomincia");
-    if (b.dataset.sicuro) { api.ricomincia(); b.hidden = true; }
-    b.textContent = b.dataset.sicuro ? "Ricomincia" : "Cancello questa conversazione?";
+    const b = $("ricomincia"), scritta = b.lastChild;
+    if (b.dataset.sicuro) { api.ricomincia(); b.hidden = true; $("menu").hidePopover(); }
+    scritta.textContent = b.dataset.sicuro ? "Ricomincia" : "Cancello questa conversazione?";
     if (b.dataset.sicuro) delete b.dataset.sicuro; else {
       b.dataset.sicuro = "1";
-      setTimeout(() => { delete b.dataset.sicuro; b.textContent = "Ricomincia"; }, 4000);
+      setTimeout(() => { delete b.dataset.sicuro; scritta.textContent = "Ricomincia"; }, 4000);
     }
   };
   $("invio").onclick = invia;

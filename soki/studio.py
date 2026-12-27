@@ -89,7 +89,11 @@ class Studio:
         elif nuova != self.finestra and not occupata:
             self.finestra, self.vista = nuova, None
         if self.finestra:
-            self.invia("guardo", "Guardo: " + titolo(self.finestra))
+            self._mostra_titolo(titolo(self.finestra), "Guardo questa finestra")
+
+    def _mostra_titolo(self, titolo, sotto):
+        """In alto nella finestra: che cosa sta guardando Soki."""
+        self.invia("guardo", {"titolo": titolo, "sotto": sotto})
 
     def pagina(self, nome, numero):
         """Per i rimandi: una pagina come immagine, solo dai PDF già usati. None se non esiste."""
@@ -116,7 +120,7 @@ class Studio:
         except OSError as e:
             return self._senza_slide(dialogo, domanda, f"{e}. Riaprila e premi Ctrl+Alt+S.")
         self.pagina_ora = None
-        self.invia("guardo", f"Guardo lo schermo: {titolo(self.finestra)}")
+        self._mostra_titolo(titolo(self.finestra), "Guardo lo schermo")
         adesso = (largo, alto, campione(pixel))
         if not isinstance(self.vista, tuple) or len(self.vista) != 3 or altra_slide(self.vista, adesso):
             self.vista = adesso
@@ -130,7 +134,7 @@ class Studio:
             self.invia("stato", motivo)
             return None
         self.pagina_ora = None
-        self.invia("guardo", f"Nessuna slide: cerco in {self.archivio.cartella.name}")
+        self._mostra_titolo("Nessuna slide", f"Cerco in {self.archivio.cartella.name}")
         if self.vista != "archivio":
             self.vista = "archivio"
             dialogo.nuova_immagine(None, "senza slide")
@@ -204,7 +208,8 @@ class Studio:
             self.salvabili.update({v["id"]: (v, dialogo.voci, self.pagina_ora) for v in dialogo.voci})
             self.invia("riprendi", voci)
         altri = len(self.archivio.documenti) - 1
-        self.invia("guardo", f"p. {numero} · {file.name}" + (f" (+ {altri} PDF)" if altri else ""))
+        corso = self.pagina_ora["corso"] if self.pagina_ora else ""
+        self._mostra_titolo(file.stem, (f"{corso}, " if corso and corso != file.stem else "") + f"p. {numero}" + (f" (+ {altri} PDF)" if altri else ""))
         return qui
 
     @staticmethod
