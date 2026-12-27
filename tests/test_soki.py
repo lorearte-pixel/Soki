@@ -19,7 +19,7 @@ from soki.motore import Motore, Occupato, accorcia, corpo, limite, pezzi, separa
 from soki.studio import altra_slide
 from soki.server import Server
 from soki.velo import rettangolo
-from soki.windows import campione, png
+from soki.windows import accanto, campione, png
 
 FORMULE_JS = Path(__file__).resolve().parent.parent / "soki" / "web" / "formule.js"
 
@@ -40,6 +40,10 @@ class Soki(unittest.TestCase):
     def test_rettangolo_in_ogni_verso_anche_sul_monitor_a_sinistra(self):
         self.assertEqual(rettangolo((-100, 50), (20, 10)), (-100, 10, 120, 40))
         self.assertEqual(rettangolo((20, 10), (-100, 50)), (-100, 10, 120, 40))
+
+    def test_pannello_dai_preferiti_alla_barra_delle_app(self):
+        self.assertEqual(accanto((0, 0, 2560, 1392), 121, 480), (2080, 121, 480, 1271))
+        self.assertEqual(accanto((-1920, 40, 1920, 1000), 121, 480), (-480, 161, 480, 879))  # monitor a sinistra
 
     def test_flusso_separa_pensiero_testo_e_fine(self):
         righe = [b"\n", riga(choices=[{"delta": {"role": "assistant", "content": None}}]),

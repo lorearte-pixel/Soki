@@ -20,7 +20,8 @@ from .config import RADICE
 from .dialogo import COPIA, Dialogo, immagine_url
 from .motore import SISTEMA, Motore
 from .studio import LARGO, PEZZO, PRONTE as PRONTE_STUDIO, SISTEMA as SISTEMA_STUDIO, Studio
-from .windows import TastiRapidi, area_di_lavoro, cattura, coordinate_vere, finestra_attiva, in_primo_piano, negli_appunti, sistema_finestra
+from .windows import (TastiRapidi, accanto, area_di_lavoro, cattura, coordinate_vere, finestra_attiva, in_primo_piano, inizio_pagina,
+                      negli_appunti, scala, sistema_finestra)
 
 WEB = Path(__file__).parent / "web"
 PAGINA, ICONA = str(WEB / "pagina.html"), str(WEB / "icona.ico")
@@ -223,10 +224,11 @@ class App:
     # --- studio ---
 
     def _colloca(self):
-        """Il pannello sul lato destro del monitor in uso. Solo all'avvio: poi resta dove lo mette l'utente."""
-        x, y, _, alto = area = area_di_lavoro(finestra_attiva() or self.pannello.maniglia)
-        largo = min(LARGO, area[2])
-        sistema_finestra(self.pannello.maniglia, ICONA, (x + area[2] - largo, y, largo, alto))
+        """Il pannello a destra nel monitor in uso, alto come la pagina del browser: dai preferiti alla barra delle app.
+        Solo all'avvio: poi resta dove lo mette l'utente."""
+        vicina = finestra_attiva() or self.pannello.maniglia
+        area, zoom = area_di_lavoro(vicina), scala(vicina)
+        sistema_finestra(self.pannello.maniglia, ICONA, accanto(area, inizio_pagina(area, zoom), round(LARGO * zoom)))
 
     def apri_studio(self):
         self.studio.aggancia(self.pannello.dialogo.occupata)

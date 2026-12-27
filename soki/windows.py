@@ -23,6 +23,7 @@ for funzione, risultato, argomenti in (
         (user32.GetClassNameW, ctypes.c_int, [P, w.LPWSTR, ctypes.c_int]), (user32.GetWindowThreadProcessId, w.DWORD, [P, P]),
         (user32.IsWindowVisible, w.BOOL, [P]), (user32.IsIconic, w.BOOL, [P]), (user32.IsWindow, w.BOOL, [P]),
         (user32.GetWindowLongW, ctypes.c_long, [P, ctypes.c_int]), (user32.EnumWindows, w.BOOL, [TROVA, w.LPARAM]),
+        (user32.EnumChildWindows, w.BOOL, [P, TROVA, w.LPARAM]), (user32.IsZoomed, w.BOOL, [P]),
         (user32.PrintWindow, w.BOOL, [P, P, w.UINT]), (user32.MonitorFromWindow, P, [P, w.DWORD]),
         (user32.GetMonitorInfoW, w.BOOL, [P, P]), (user32.SendMessageW, P, [P, w.UINT, w.WPARAM, P]),
         (user32.LoadImageW, P, [P, w.LPCWSTR, w.UINT, ctypes.c_int, ctypes.c_int, w.UINT]), (user32.SetWindowPos, w.BOOL, [P, P, *[ctypes.c_int] * 4, w.UINT]),
@@ -153,14 +154,63 @@ def area_di_lavoro(finestra):
     return a, b, c - a, d - b
 
 
+def scala(finestra):
+    """Lo zoom di Windows sul monitor della finestra: 1 è il 100%."""
+    x, y = w.UINT(96), w.UINT(96)
+    ctypes.windll.shcore.GetDpiForMonitor(P(user32.MonitorFromWindow(finestra, 2)), 0, ctypes.byref(x), ctypes.byref(y))
+    return y.value / 96
+
+
+def _classe(finestra):
+    nome = ctypes.create_unicode_buffer(100)
+    user32.GetClassNameW(finestra, nome, 100)
+    return nome.value
+
+
+def inizio_pagina(area, zoom=1):
+    """Pixel occupati in alto da schede, indirizzo e preferiti in un browser a tutto schermo su quel monitor.
+    Si misurano da Chrome o Edge, se aperti; altrimenti valgono quelli soliti di Chrome."""
+    trovati = []
+
+    def pagina(figlia, _):
+        if user32.IsWindowVisible(figlia) and _classe(figlia) == "Chrome_RenderWidgetHostHWND":
+            alto = _rettangolo(figlia)[1] - area[1]
+            if 60 * zoom <= alto <= 220 * zoom:  # fuori da qui è un video a schermo intero o un altro programma fatto con Chrome
+                trovati.append(alto)
+        return not trovati
+
+    def guarda(finestra, _):
+        if (user32.IsWindowVisible(finestra) and user32.IsZoomed(finestra) and _classe(finestra).startswith("Chrome_WidgetWin")
+                and area_di_lavoro(finestra) == area):
+            user32.EnumChildWindows(finestra, TROVA(pagina), 0)
+        return not trovati
+    user32.EnumWindows(TROVA(guarda), 0)
+    return trovati[0] if trovati else round(121 * zoom)
+
+
+def accanto(area, cima, largo):
+    """Posizione sul lato destro del monitor, da `cima` pixel sotto il bordo fino alla barra delle app."""
+    x, y, larga, alta = area
+    largo = min(largo, larga)
+    return x + larga - largo, y + cima, largo, alta - cima
+
+
 def sistema_finestra(finestra, icona, posizione=None):
-    """Barra del titolo scura, icona e, se indicata, posizione (x, y, larghezza, altezza) in pixel veri."""
+    """Barra del titolo scura, icona e, se indicata, posizione (x, y, larghezza, altezza) in pixel veri, bordo visibile compreso."""
     for grande, lato in ((0, 16), (1, 32)):
         user32.SendMessageW(finestra, 0x80, grande, user32.LoadImageW(None, icona, 1, lato, lato, 0x10))
     acceso = ctypes.c_int(1)
     ctypes.windll.dwmapi.DwmSetWindowAttribute(P(finestra), 20, ctypes.byref(acceso), 4)
     if posizione:
         user32.SetWindowPos(finestra, None, *posizione, 0x0004)
+        # Windows aggiunge intorno un margine invisibile: si allarga la finestra di quel tanto, così il bordo che si vede è a filo.
+        x, y, largo, alto = _rettangolo(finestra)
+        vista = w.RECT()
+        if ctypes.windll.dwmapi.DwmGetWindowAttribute(P(finestra), 9, ctypes.byref(vista), 16) == 0:
+            sinistra, sopra = vista.left - x, vista.top - y
+            destra, sotto = x + largo - vista.right, y + alto - vista.bottom
+            user32.SetWindowPos(finestra, None, posizione[0] - sinistra, posizione[1] - sopra,
+                                posizione[2] + sinistra + destra, posizione[3] + sopra + sotto, 0x0004)
 
 
 def in_primo_piano(finestra):
