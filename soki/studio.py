@@ -8,7 +8,7 @@ from .dialogo import immagine_url
 from .motore import FORMULE
 from .windows import campione, cattura_finestra, finestra_attiva, png, titolo
 
-LARGO = 480
+LARGO = 596  # larghezza del pannello all'avvio, con lo zoom di Windows al 100%
 SOGLIA = 0.003  # parte di pixel cambiati oltre cui è un'altra slide; un cursore che lampeggia sta molto sotto
 SISTEMA = """Sei il compagno di studio di uno studente universitario italiano. Vedi la finestra con le slide che sta leggendo:
 occupati della slide, non dei menu del programma. Se si vedono più pagine, occupati di quella più in vista.
