@@ -67,6 +67,12 @@ da solo dei file aggiunti o tolti.
 - La ricerca è per parole e dà al modello circa otto pagine per domanda. Se non trova qualcosa, prova con i termini delle slide.
 - Al massimo 500 PDF. Le scansioni, senza testo, si vedono quando ci sei sopra ma non si trovano con la ricerca.
 
+### Aprire un PDF
+
+Scrivi per esempio "aprimi la lezione su RMI", "apri la parte 5 a pagina 12" o "apri la pagina che spiega il luogo delle radici". Il
+modello sceglie tra i PDF della cartella e Soki lo apre in una scheda di Chrome; poi il pannello passa a quella pagina. Se vanno bene
+più PDF, ti chiede quale. Senza Chrome si apre con il programma predefinito, dall'inizio.
+
 ### Memoria e appunti
 
 - Ogni pagina di un PDF salvato sul computer conserva la sua conversazione. "Ricomincia" la cancella.
@@ -127,6 +133,7 @@ Provato con Qwen4 35B, una scheda da 12 GB e 32 GB di RAM: usa circa 18 GB di RA
 | `studio.py` | Che cosa si sta guardando, istruzioni di studio |
 | `corso.py` | Lettura da Chrome, testo dei PDF, ricerca delle pagine |
 | `memoria.py` | Conversazioni e appunti |
+| `apri.py` | Sceglie e apre un PDF su richiesta |
 | `conti.py` | Rifà i conti delle risposte |
 | `ripasso.py` | Domande da rivedere, a distanza di giorni |
 | `dialogo.py` | Domande e risposte, in comune tra le due finestre |

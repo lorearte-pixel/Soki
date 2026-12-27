@@ -24,6 +24,8 @@ body.cattura #appunti, body.cattura #cartella, body.cattura #ricomincia { displa
 .sbagliati summary { color: var(--piu); font-weight: 600; }
 .conti .tenue { color: var(--tenue); font-size: 12px; margin-top: 4px; }
 .sotto-risposta button { font-size: 12.5px; padding: 2px 9px; color: var(--tenue); }
+.scelte { display: flex; flex-direction: column; align-items: stretch; gap: 6px; margin: 12px 0; }
+.scelte button { text-align: left; white-space: normal; overflow-wrap: anywhere; }
 button { font: inherit; font-size: 14px; color: var(--testo); background: var(--piano); border: 1px solid var(--bordo);
   border-radius: 7px; padding: 6px 12px; cursor: pointer; white-space: nowrap; }
 button:hover:enabled { border-color: var(--accento); }

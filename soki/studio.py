@@ -1,8 +1,9 @@
 """Compagno di studio: un pannello accanto alle slide. A ogni domanda guarda la pagina che c'è in quel momento."""
 import os
+import time
 from pathlib import Path
 
-from . import memoria, ripasso
+from . import apri, memoria, ripasso
 from .corso import Archivio, dedicata, immagine, materiale, pdf_aperto, testo_pagina
 from .dialogo import immagine_url
 from .motore import FORMULE
@@ -76,6 +77,8 @@ class Studio:
         self.documenti, self.date, self.noti = [""], set(), {}  # nomi citabili, pagine già date, file di ogni nome
         self.fonti, self.pagina_ora, self.salvabili = NESSUNA, None, {}
         self.davanti = None  # (file, pagina) che si vede adesso, anche senza averne chiesto niente
+
+        self.atteso = None  # (file, pagina, scadenza) appena aperto da Soki: quando compare in Chrome il pannello ci va da solo
 
     def aggancia(self, occupata=False):
         """Dal tasto rapido: segue la finestra in uso. Durante una risposta non cambia."""
@@ -233,6 +236,41 @@ class Studio:
             self._aggiorna()
             self.invia("stato", f"{self.archivio.cartella.name} → {self.archivio.riassunto()}")
 
+    # --- aprire un PDF ---
+
+    def apre(self, motore, dialogo, domanda, ferma):
+        """Fa scegliere al modello il PDF chiesto e lo apre. False se non era una richiesta di aprire qualcosa."""
+        self._aggiorna(self.davanti[0] if self.davanti else None)
+        if not self.archivio.documenti:
+            self.invia("stato", "Non ho PDF da aprire: scegli prima la cartella dei corsi con “Cartella”.")
+            return True
+        documenti, testo = apri.richiesta(self.archivio, domanda, self.davanti, dialogo.voci[-1]["risposta"] if dialogo.voci else None)
+        risposta = motore.decidi(testo, ferma, apri.SISTEMA, apri.FORMATO)
+        if ferma.is_set():
+            self.invia("stato", "Fermato.")
+            return True
+        scelte = apri.leggi(risposta, documenti)
+        if scelte is None:
+            return False
+        if len(scelte) == 1:
+            self.apri_pdf(scelte[0][0].nome, scelte[0][1])
+        elif scelte:
+            self.invia("scelte", [{"nome": d.nome, "pagina": p} for d, p in scelte])
+            self.invia("stato", "Quale apro?")
+        else:
+            self.invia("stato", "Non trovo un PDF che corrisponda. Prova con il nome del file o con un termine delle slide.")
+        return True
+
+    def apri_pdf(self, nome, pagina=None):
+        """Apre in Chrome un PDF già conosciuto. Il pannello lo segue appena compare."""
+        file = self.noti.get(nome)
+        if not file or not file.is_file():
+            self.invia("stato", f"Non trovo più {nome}.")
+            return
+        apri.in_chrome(file, pagina)
+        self.atteso = file, pagina, time.monotonic() + 15
+        self.invia("stato", f"Aperto: {file.stem}" + (f", p. {pagina}." if pagina else "."))
+
     # --- memoria e appunti ---
 
     def mostra(self, dialogo):
@@ -245,6 +283,15 @@ class Studio:
     def segui(self):
         """Se si è passati a una pagina con domande già fatte lo segnala, senza toccare ciò che si sta leggendo.
         Restituisce True se si è appena agganciato alle slide."""
+        if self.atteso:
+            file, pagina, scadenza = self.atteso
+            davanti = finestra_attiva()
+            trovato = pdf_aperto(davanti, 0) if davanti else None
+            if trovato and trovato[0] == file and pagina in (None, trovato[1]):
+                self.finestra, self.atteso = davanti, None
+                return True
+            if time.monotonic() > scadenza:
+                self.atteso = None
         if not self.finestra:  # appena aperto: ci si aggancia da soli al primo PDF che si guarda
             davanti = finestra_attiva()
             if davanti and pdf_aperto(davanti, 0):

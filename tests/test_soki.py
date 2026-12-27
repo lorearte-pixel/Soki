@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from soki import config, conti, memoria, ripasso
+from soki import apri, config, conti, memoria, ripasso
 from soki.app import App, Ponte
 from soki.corso import Archivio, materiale, parole, percorso, pulisci
 from soki.dialogo import COPIA, Dialogo, contenuto, immagine_url
@@ -489,6 +489,93 @@ class Soki(unittest.TestCase):
         copia.mkdir()
         (copia / "due.pdf").write_text("Serie Fourier", encoding="utf-8")
         self.assertEqual(a.aggiorna(copia / "due.pdf").nome, "Analisi/due.pdf")
+
+    def test_quali_domande_possono_essere_richieste_di_aprire(self):
+        for si in ("apri la lezione 3", "Aprimi il pdf sulla stabilità", "puoi aprirmi reti 7?", "Mi riapri le slide di prima?", "aprimelo",
+                   "adesso vorrei per favore aprire il pdf di OSI", "apri CAT parte 5 su chrome"):
+            self.assertTrue(apri.possibile(si), si)
+        for no in ("che cos'è un sistema aperto?", "quando il circuito è aperto la lezione dice che i = 0?", "come si scrive un socket che apre la porta 80?",
+                   "copri questa parte", "spiegami la pagina"):
+            self.assertFalse(apri.possibile(no), no)
+
+    def test_scelta_del_pdf_controllata(self):
+        a = self.archivio(self.radice, Controlli={"p1.pdf": ["Introduzione", "Forma di Jordan autovalori"], "p2.pdf": ["Stabilità"]},
+                          Reti={"osi.pdf": ["Livelli OSI"]})
+        a.aggiorna()
+        documenti, testo = apri.richiesta(a, "aprimi la pagina sulla forma di Jordan", (self.radice / "Reti" / "osi.pdf", 1), "ne parla la p. 2")
+        self.assertEqual([d.nome for d in documenti], ["Controlli/p1.pdf", "Controlli/p2.pdf", "Reti/osi.pdf"])
+        for pezzo in ("1. Controlli/p1.pdf (2 pagine): Introduzione", "[PDF 1, pagina 2] Forma di Jordan", "APERTO il PDF 3, pagina 1", "ne parla la p. 2"):
+            self.assertIn(pezzo, testo)
+
+        def letta(*scelte, si=True):
+            esito = apri.leggi(json.dumps({"apri": si, "scelte": [{"file": f, "pagina": p} for f, p in scelte]}), documenti)
+            return esito and [(d.nome, p) for d, p in esito]
+        self.assertIsNone(letta(si=False))
+        self.assertEqual(letta((1, 2), (1, 2), (2, 0)), [("Controlli/p1.pdf", 2), ("Controlli/p2.pdf", None)])
+        self.assertEqual(letta((3, 99), (0, 1), (4, 1), (-1, 1)), [("Reti/osi.pdf", None)])  # pagine e file che non esistono
+        for rotto in ("", "non so", "{}", '{"apri": true, "scelte": [3]}', "[1]"):
+            self.assertEqual(apri.leggi(rotto, documenti), [], rotto)
+        with patch.object(apri, "QUANTI", 1):  # con troppi PDF restano quelli che c'entrano
+            self.assertEqual([d.nome for d in apri.richiesta(a, "apri osi")[0]], ["Reti/osi.pdf"])
+
+    def test_apre_il_pdf_o_risponde(self):
+        self.archivio(self.radice, Reti={"6 osi.pdf": ["Livelli OSI", "Trasporto"], "7 servizi.pdf": ["Servizi"]})
+        eventi, risposte, aperti = [], [], []
+
+        class Finto:
+            def decidi(self, *a):
+                return risposte.pop(0)
+
+            def chiedi(self, *a):
+                yield "testo", "Eccoti la risposta"
+                yield "fine", "stop"
+        with (patch("soki.studio.memoria.impostazioni", lambda **k: {"cartella": str(self.radice)}),
+              patch("soki.studio.apri.in_chrome", lambda *a: aperti.append(a)), patch("soki.studio.finestra_attiva", lambda: 7),
+              patch("soki.studio.pdf_aperto", lambda *a: visto)):
+            studio = Studio(lambda n, v=None: eventi.append((n, v)))
+            d = Dialogo(Finto(), studio.invia, "s", (), lambda q: "", None, apre=lambda q, f: studio.apre(d.motore, d, q, f))
+
+            def chiedi(*scelte, si=True):
+                risposte.append(json.dumps({"apri": si, "scelte": [{"file": f, "pagina": p} for f, p in scelte]}))
+                eventi.clear()
+                self.assertTrue(d.chiedi("apri la lezione"))
+                fine = time.time() + 5
+                while (d.occupata or eventi[-1:] != [("occupata", False)]) and time.time() < fine:
+                    time.sleep(0.01)
+            osi = self.radice / "Reti" / "6 osi.pdf"
+            chiedi((1, 2))
+            self.assertEqual(aperti, [(osi, 2)])
+            self.assertIn(("stato", "Aperto: 6 osi, p. 2."), eventi)
+            self.assertNotIn("domanda", dict(eventi))  # non entra nella conversazione
+            visto = osi, 1  # Chrome non è ancora arrivato alla pagina
+            studio.segui()
+            self.assertIsNotNone(studio.atteso)
+            visto = osi, 2
+            self.assertTrue(studio.segui())
+            self.assertEqual((studio.finestra, studio.atteso), (7, None))
+            chiedi((1, 0), (2, 0))
+            self.assertIn(("scelte", [{"nome": "Reti/6 osi.pdf", "pagina": None}, {"nome": "Reti/7 servizi.pdf", "pagina": None}]), eventi)
+            chiedi()
+            self.assertIn("Non trovo un PDF", dict(eventi)["stato"])
+            studio.apri_pdf("C:/Windows/altro.pdf")  # solo i PDF conosciuti
+            self.assertEqual(len(aperti), 1)
+            risposte.append('{"apri": false, "scelte": []}')
+            d.chiedi("apri una parentesi sul livello di trasporto")
+            fine = time.time() + 5
+            while not d.voci and time.time() < fine:
+                time.sleep(0.01)
+            self.assertEqual(d.voci[0]["domanda"], "apri una parentesi sul livello di trasporto")
+
+    def test_indirizzo_aperto_in_chrome(self):
+        with patch.object(apri, "chrome", return_value="chrome.exe"), patch("soki.apri.subprocess.Popen") as avviato:
+            file = Path("C:/Corsi/8  - Chiamate à#1.pdf")
+            apri.in_chrome(file, 3)
+            programma, indirizzo = avviato.call_args[0][0]
+            self.assertTrue(indirizzo.startswith("file:///C:/Corsi/8%20%20-") and indirizzo.endswith("#page=3"))
+            self.assertEqual(percorso(indirizzo), file)
+        with patch.object(apri, "chrome", return_value=None), patch("soki.apri.os.startfile") as predefinito:
+            apri.in_chrome(file)
+            predefinito.assert_called_with(file)
 
     def test_pezzo_allegato_in_attesa_del_testo(self):
         app = Mock()

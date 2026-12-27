@@ -177,6 +177,15 @@ const azioni = {
     document.querySelectorAll("#pronte button").forEach((b) => { b.disabled = v; });
     if (!v && risposta) { if (testo) disegna(risposta, testo, false); else risposta.remove(); risposta = null; }
   },
+  // Più PDF vanno bene per la stessa richiesta: si sceglie con un clic.
+  scelte: (lista) => {
+    const d = $("testo").appendChild(nodo("div", "scelte"));
+    for (const s of lista) {
+      const b = d.appendChild(nodo("button", "", s.nome.replace(/\.pdf$/i, "").replace("/", " · ") + (s.pagina ? `, p. ${s.pagina}` : "")));
+      b.onclick = () => api.apri(s.nome, s.pagina);
+    }
+    d.scrollIntoView({ block: "end" });
+  },
   cartella: (c) => { $("cartella").title = `${c}\nClic per cambiarla`; },
   fonti: (f) => { fonti = f; },
   allega: (dati) => { allega(dati); $("campo").focus(); },

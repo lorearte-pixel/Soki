@@ -78,6 +78,9 @@ class Ponte:
     def pagina(self, nome, numero):
         return self._app.studio.pagina(str(nome), int(numero))
 
+    def apri(self, nome, pagina):
+        self._app.lavori.put(lambda: self._app.studio.apri_pdf(str(nome), int(pagina) if pagina else None))
+
     def cattura(self):
         self._app.lavori.put(self._app.scegli)
 
@@ -159,7 +162,7 @@ class App:
         self.ritaglio.dialogo = Dialogo(self.motore, self.ritaglio.invia, SISTEMA, PRONTE, self._pronta, negli_appunti)
         self.studio = Studio(self.pannello.invia)
         self.pannello.dialogo = Dialogo(self.motore, self.pannello.invia, SISTEMA_STUDIO, PRONTE_STUDIO,
-                                        lambda d: self.studio.guarda(self.pannello.dialogo, d), negli_appunti, self.studio.concluso, self.studio.contati)
+                                        lambda d: self.studio.guarda(self.pannello.dialogo, d), negli_appunti, self.studio.concluso, self.studio.contati, self._apre)
         self.pannello.web.events.closed += self.esci
         self.ritaglio.web.events.closing += self._nascondi_cattura
 
@@ -207,6 +210,12 @@ class App:
                 self.letta = ora
         except Exception:  # è solo un anticipo: se il PDF non si legge, lo dirà la domanda
             self.letta = ora
+
+    def _apre(self, domanda, ferma):
+        try:
+            return self.studio.apre(self.motore, self.pannello.dialogo, domanda, ferma)
+        finally:
+            self.letta = None  # per scegliere, il modello ha messo da parte la slide: va riletta
 
     def avvisa(self, testo):
         """Alla finestra che sta aspettando una risposta; a tutte e due se nessuna aspetta."""
