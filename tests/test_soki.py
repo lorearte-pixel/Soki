@@ -94,10 +94,12 @@ class Soki(unittest.TestCase):
         base = {"contesto": 16384, "ragionamento": config.RAGIONAMENTO}
         m = [{"role": "user", "content": "ciao"}]
         c = corpo(base, None, m, "a_fondo", "s")
-        self.assertEqual((c["max_tokens"], c["chat_template_kwargs"]), (8000, {"reasoning_effort": "high"}))
+        self.assertEqual((c["max_tokens"], c["chat_template_kwargs"]), (8192, {"reasoning_effort": "high"}))
         self.assertNotIn("model", c)
         c = corpo({"contesto": 8192, "ragionamento": {"veloce": {"temperature": 1}}}, "altro", m, "veloce", "s")
-        self.assertEqual((c["model"], c["temperature"], c["max_tokens"]), ("altro", 1, 3000))
+        self.assertEqual((c["model"], c["temperature"], c["max_tokens"]), ("altro", 1, 4096))
+        grande = {**base, "contesto": 32768}
+        self.assertEqual([corpo(grande, None, m, r, "s")["max_tokens"] for r in ("veloce", "a_fondo")], [6000, 16000])
         self.assertEqual((limite(16384, 3000), limite(16384, 8000)), (27999, 16999))
 
     def test_ragionamento_lasciato_nel_testo(self):

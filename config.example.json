@@ -4,8 +4,8 @@
   "modello": "modelli/Qwen4-35B-A3B-00001-of-00002.gguf",
   "occhi": "modelli/mmproj-Qwen4-35B-A3B-BF16.gguf",
   "porta": 8092,
-  "contesto": 16384,
-  "argomenti": ["-cram", "0", "--moe-cache-fit"],
+  "contesto": 32768,
+  "argomenti": ["-cram", "0", "--moe-cache-fit", "--spec-type", "draft-mtp", "--spec-draft-n-max", "2"],
   "minuti_fermo": 0,
   "pause": [{"da": "13:00", "a": "13:10", "motivo": "un altro programma che usa la scheda video"}]
 }

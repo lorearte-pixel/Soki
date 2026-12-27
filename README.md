@@ -112,7 +112,9 @@ Copia `config.example.json` in `config.json` e scrivi dove si trovano `llama-ser
 ([llama.cpp](https://github.com/ggml-org/llama.cpp)), il modello (`modello`) e il suo file `mmproj` (`occhi`). Il
 modello si accende con Soki e si spegne quando lo chiudi; per farlo spegnere anche dopo un po' senza domande scrivi i minuti in
 `minuti_fermo` (0: mai). `argomenti` sono opzioni in più per `llama-server`: quelle dell'esempio sono per Qwen4, con un
-altro modello parti da `[]`. Soki non parte se un altro `llama-server` è acceso.
+altro modello parti da `[]`. `--spec-type draft-mtp` fa scrivere più in fretta i modelli che hanno lo strato MTP, come Qwen4.
+`contesto` è quanto il modello tiene a mente: a 32768 risposte e ragionamenti lunghi non si interrompono; se la scheda è piena
+abbassalo. Soki non parte se un altro `llama-server` è acceso.
 
 Provato con Qwen4 35B, una scheda da 12 GB e 32 GB di RAM: usa circa 18 GB di RAM e quasi tutta la scheda.
 
