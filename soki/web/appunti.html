@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<base href="@BASE@">
+<title>Appunti</title>
+<link rel="stylesheet" href="@WEB@/katex/katex.min.css">
+<link rel="stylesheet" href="@WEB@/pagina.css">
+</head>
+<body class="appunti">
+<main id="testo"></main>
+<script type="application/json" id="dati">@DATI@</script>
+<script src="@WEB@/katex/katex.min.js"></script><script src="@WEB@/formule.js"></script><script src="@WEB@/disegno.js"></script>
+<script>
+"use strict";
+const { titolo, testo } = JSON.parse(document.getElementById("dati").textContent);
+document.title = "Appunti: " + titolo;
+ganci.collegamenti = true;
+ganci.copia = (t) => navigator.clipboard.writeText(t);
+disegna(document.getElementById("testo"), testo, false);
+</script>
+</body>
+</html>

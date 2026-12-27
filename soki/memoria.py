@@ -1,0 +1,108 @@
+"""Ciò che resta: le conversazioni di ogni pagina (in `memoria/`) e gli appunti scelti dall'utente (un file per corso)."""
+import base64
+import hashlib
+import json
+import os
+import re
+import time
+from pathlib import Path
+
+from .config import RADICE
+
+MEMORIA = RADICE / "memoria"
+APPUNTI = Path.home() / "Soki"  # non in Documenti: spesso è dentro OneDrive, e qui resta tutto sul PC
+WEB = Path(__file__).parent / "web"
+RIMANDO = re.compile(r"\[(?:[A-Z] )?pp?\. ?\d[^\[\]\n]{0,60}\]")
+
+
+def impronta(nome, numero, testo):
+    """Riconosce una pagina anche se il PDF cambia cartella, senza confondere due "lezione1.pdf" di corsi diversi."""
+    return hashlib.sha256(f"{nome.lower()}|{numero}|{testo}".encode()).hexdigest()[:24]
+
+
+def leggi(chiave):
+    try:
+        return json.loads((MEMORIA / f"{chiave}.json").read_text(encoding="utf-8"))["voci"]
+    except (OSError, ValueError, KeyError):
+        return []
+
+
+def scrivi(chiave, nome, numero, voci):
+    MEMORIA.mkdir(exist_ok=True)
+    nuovo = MEMORIA / f"{chiave}.tmp"  # prima si scrive a parte: un'interruzione non rovina ciò che c'era
+    nuovo.write_text(json.dumps({"file": nome, "pagina": numero, "voci": voci}, ensure_ascii=False), encoding="utf-8")
+    os.replace(nuovo, MEMORIA / f"{chiave}.json")
+
+
+def dimentica(chiave):
+    (MEMORIA / f"{chiave}.json").unlink(missing_ok=True)
+
+
+def impostazioni(**nuove):
+    """Legge le impostazioni; con argomenti, le cambia."""
+    dove = MEMORIA / "impostazioni.json"
+    try:
+        dati = json.loads(dove.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        dati = {}
+    if nuove:
+        MEMORIA.mkdir(exist_ok=True)
+        dati.update(nuove)
+        dove.write_text(json.dumps(dati, ensure_ascii=False), encoding="utf-8")
+    return dati
+
+
+# --- appunti ---
+
+def indirizzo(file, numero):
+    return f"{Path(file).as_uri()}#page={numero}"
+
+
+def collega(testo, fonti, file):
+    """I rimandi [p. 12] e [B p. 3] diventano collegamenti alla pagina del PDF. Quelli inventati restano con un "?"."""
+    def cambia(trovato):
+        lettera, fatti = "", []
+        for doc, p, numero in re.findall(r"([A-Z] )?(pp?\. ?)?(\d+)", trovato[0]):
+            lettera = doc or ("" if p else lettera)
+            sigla = f"{lettera}p. {numero}"
+            nome = fonti["documenti"][ord(lettera[0]) - 65 if lettera else 0] if sigla in fonti["sigle"] else None
+            if nome not in file:
+                fatti.append(f"[{sigla}?]")
+            else:
+                fatti.append(f"[{Path(nome).stem + ', ' if lettera else ''}p. {numero}]({indirizzo(file[nome], numero)})")
+        return ", ".join(fatti)
+    return RIMANDO.sub(cambia, testo)
+
+
+def salva_appunto(corso, voce, titolo, origine=None, file=None):
+    """Aggiunge una domanda e la sua risposta in fondo al file del corso. `origine` è (file PDF, pagina)."""
+    APPUNTI.mkdir(exist_ok=True)
+    righe = [f"## {titolo}", ""]
+    data = time.strftime("%d/%m/%Y")
+    righe += [f"[{origine[0].name}, p. {origine[1]}]({indirizzo(*origine)}) · {data}" if origine else data, "", f"**{voce['domanda']}**", ""]
+    if voce.get("ritaglio"):
+        immagini = APPUNTI / "immagini"
+        immagini.mkdir(exist_ok=True)
+        (immagini / f"{voce['id']}.png").write_bytes(base64.b64decode(voce["ritaglio"].split(",", 1)[1]))
+        righe += [f"![Ritaglio](immagini/{voce['id']}.png)", ""]
+    righe += [collega(voce["risposta"].strip(), voce["fonti"], file or {}), "", "---", ""]
+    dove = APPUNTI / f"{corso}.md"
+    nuovo = not dove.exists()
+    with dove.open("a", encoding="utf-8", newline="\n") as f:
+        f.write((f"# {corso}\n\n" if nuovo else "") + "\n".join(righe) + "\n")
+    return dove
+
+
+def pagina_appunti(corso):
+    """Gli appunti del corso come pagina da aprire nel browser, con le formule. None se non ce ne sono."""
+    fonte = APPUNTI / f"{corso}.md"
+    if not fonte.exists():
+        return None
+    dati = json.dumps({"titolo": corso, "testo": fonte.read_text(encoding="utf-8-sig")}).replace("<", "\\u003c")
+    pagina = (WEB / "appunti.html").read_text(encoding="utf-8")
+    for segno, valore in (("@WEB@", WEB.as_uri()), ("@BASE@", APPUNTI.as_uri() + "/"), ("@DATI@", dati)):
+        pagina = pagina.replace(segno, valore)
+    MEMORIA.mkdir(exist_ok=True)
+    esce = MEMORIA / f"appunti-{corso}.html"
+    esce.write_text(pagina, encoding="utf-8")
+    return esce

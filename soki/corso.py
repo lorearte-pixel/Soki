@@ -1,0 +1,294 @@
+"""Il PDF aperto in Chrome: quale file, a che pagina, e quali altre pagine del corso c'entrano. Tutto in locale."""
+import math
+import re
+import threading
+import time
+import unicodedata
+from collections import Counter
+from pathlib import Path
+from urllib.parse import urlsplit
+from urllib.request import url2pathname
+
+import pypdfium2
+
+from .windows import png
+
+LIBRERIE = "C:/Windows/Microsoft.NET/Framework64/v4.0.30319/WPF"
+LATO = 1500  # pixel del lato lungo quando una pagina diventa immagine
+VICINI = 30  # oltre questo numero di PDF la cartella di quello aperto non è quella di un corso
+MASSIMO = 500  # PDF della cartella scelta
+GENERICHE = {"downloads", "download", "desktop", "documents", "documenti", "onedrive", "temp", "tmp"}
+COMUNI = set("""alla alle allo anche come con cosa cui dal dalla dalle dei del della delle dello dove due era essere fare gli hanno
+nel nella nelle non ogni per perche piu puo quale quali quando quella quello questa questo qui sia sono sua sul sulla suo tra
+una uno viene dice dire dove parla parlato significa spiega spiegami spiegato trova trovo vuol the and for with that this from are""".split())
+_pdfium = threading.Lock()  # pdfium non si può usare da due thread insieme
+
+
+# --- Chrome ---
+
+def percorso(indirizzo):
+    """Il file PDF di un indirizzo file:///, oppure None (pagine web, PDF in rete, altri file)."""
+    parti = urlsplit(indirizzo)
+    if parti.scheme != "file" or not parti.path.lower().endswith(".pdf"):
+        return None
+    return Path(url2pathname(("//" + parti.netloc if parti.netloc else "") + parti.path))
+
+
+def pdf_aperto(finestra, attesa=2.0):
+    """(file, pagina) del PDF nella scheda in vista, letti dalla finestra del browser. None se non è un PDF del computer."""
+    import sys
+
+    import clr
+    if LIBRERIE not in sys.path:
+        sys.path.append(LIBRERIE)
+    clr.AddReference("UIAutomationClient")
+    clr.AddReference("UIAutomationTypes")
+    from System import IntPtr
+    from System.Windows.Automation import AutomationElement as E, PropertyCondition, TreeScope, ValuePattern
+
+    def valori(nome):
+        trovati = radice.FindAll(TreeScope.Descendants, PropertyCondition(E.AutomationIdProperty, nome))
+        return [t.GetCurrentPattern(ValuePattern.Pattern).Current.Value for t in trovati]
+    fine = time.time() + attesa
+    while True:  # la prima volta Chrome impiega un attimo a descrivere la pagina
+        try:
+            radice = E.FromHandle(IntPtr(finestra))
+            if not radice.Current.ClassName.startswith("Chrome_WidgetWin"):
+                return None
+            indirizzi = [v for v in valori("RootWebArea") if v]
+            file = next(filter(None, map(percorso, indirizzi)), None)
+            pagina = next((int(v) for v in valori("pageSelector") if v.strip().isdigit()), None)
+            if file and pagina and file.is_file():
+                return file, pagina
+            if indirizzi and not file:
+                return None
+        except Exception:  # la finestra cambia mentre la si legge: si riprova
+            pass
+        if time.time() > fine:
+            return None
+        time.sleep(0.15)
+
+
+# --- testo e ricerca ---
+
+def pulisci(testo):
+    """Il testo dei PDF fatti con LaTeX ha gli accenti staccati: "propriet`a" diventa "proprietà"."""
+    segni = {"`": "\u0300", "´": "\u0301"}
+    testo = re.sub(r"([`´]) ?([aeiouAEIOU])", lambda m: unicodedata.normalize("NFC", m[2] + segni[m[1]]), testo)
+    return re.sub(r"\s*\n\s*", "\n", testo.replace("\ufffe", "")).strip()
+
+
+def parole(testo):
+    piano = "".join(c for c in unicodedata.normalize("NFD", testo.lower()) if not unicodedata.combining(c))
+    trovate = [p for p in re.findall(r"[a-z]{3,}", piano) if p not in COMUNI]
+    return [p.rstrip("aeiou") if len(p) > 4 else p for p in trovate]  # autovalore e autovalori sono la stessa parola
+
+
+class Pagina:
+    def __init__(self, documento, numero, testo):
+        self.documento, self.numero, self.testo = documento, numero, pulisci(testo)
+        self.conta = Counter(parole(self.testo))
+        self.lunga = sum(self.conta.values())
+        self.superata = False  # le slide che si compongono a passi: conta solo l'ultima
+
+
+class Documento:
+    """Un PDF letto. `nome` lo distingue da quelli degli altri corsi, `materia` è il corso a cui appartiene."""
+
+    def __init__(self, file, nome, materia):
+        self.file, self.nome, self.materia = file, nome, materia
+        self.pagine = [Pagina(self, i, t) for i, t in enumerate(leggi(file), 1)]
+        for a, b in zip(self.pagine, self.pagine[1:]):
+            a.superata = contenuta(a, b)
+
+
+def contenuta(prima, dopo):
+    """Vero se `dopo` ripete quasi tutto `prima`: è la stessa slide con qualcosa in più."""
+    return prima.lunga > 0 and sum((prima.conta & dopo.conta).values()) >= 0.9 * prima.lunga
+
+
+def dedicata(file):
+    """Vero se la cartella del PDF sembra quella di un corso, e non Download, Desktop o simili."""
+    return file.parent.name.lower() not in GENERICHE and file.parent != Path.home() and file.parent.parent != file.parent
+
+
+def _data(file):
+    s = file.stat()
+    return s.st_mtime, s.st_size
+
+
+class Archivio:
+    """Tutti i PDF in cui cercare: la cartella scelta, con una sottocartella per corso, e il PDF aperto con i suoi vicini."""
+
+    def __init__(self, cartella=None):
+        self.cartella = cartella
+        self.letti, self.illeggibili, self.tagliata = {}, [], False
+        self.documenti, self.peso, self.media = [], {}, 1
+        self.blocco = threading.Lock()
+
+    def _elenco(self):
+        """(file, nome, materia) dei PDF della cartella. La materia è la prima sottocartella."""
+        if not self.cartella or not self.cartella.is_dir():
+            return []
+        trovati = []
+        for dove, cartelle, nomi in self.cartella.walk():
+            cartelle.sort()
+            for n in sorted(nomi):
+                if n.lower().endswith(".pdf"):
+                    relativo = (dove / n).relative_to(self.cartella)
+                    trovati.append((dove / n, relativo.as_posix(), relativo.parts[0] if len(relativo.parts) > 1 else self.cartella.name))
+            if len(trovati) > MASSIMO:
+                break
+        self.tagliata = len(trovati) > MASSIMO
+        return trovati[:MASSIMO]
+
+    def aggiorna(self, aperto=None, avvisa=lambda testo: None):
+        """Rilegge solo ciò che è cambiato. Restituisce il documento aperto, o None se non ce n'è uno."""
+        with self.blocco:
+            elenco = self._elenco()
+            if aperto and aperto not in [f for f, _, _ in elenco]:
+                fuori = f"fuori:{aperto.parent}"
+                elenco.append((aperto, aperto.name, fuori))
+                if dedicata(aperto):
+                    vicini = [f for f in sorted(aperto.parent.glob("*.pdf")) if f != aperto]
+                    noti = {f for f, _, _ in elenco}
+                    elenco += [(f, f.name, fuori) for f in vicini if f not in noti] if len(vicini) < VICINI else []
+            nuovi, illeggibili, da_leggere = {}, [], 0
+            for file, nome, materia in elenco:
+                try:
+                    data = _data(file)
+                    vecchio = self.letti.get(file)
+                    if vecchio and vecchio[0] == data and (vecchio[1].nome, vecchio[1].materia) == (nome, materia):
+                        nuovi[file] = vecchio
+                        continue
+                    da_leggere += 1
+                    if da_leggere % 10 == 1:
+                        avvisa("Leggo i PDF…")
+                    nuovi[file] = data, Documento(file, nome, materia)
+                except Exception:  # protetto, rovinato o ancora in copia: si riprova la volta dopo
+                    if file == aperto:
+                        raise
+                    illeggibili.append(nome)
+            self.illeggibili = illeggibili
+            if da_leggere or nuovi.keys() != self.letti.keys():
+                self.letti = nuovi
+                self.documenti = [d for _, d in nuovi.values()]
+                pagine = [p for d in self.documenti for p in d.pagine]
+                presenze = Counter(p for pagina in pagine for p in pagina.conta)
+                self.peso = {p: math.log(1 + (len(pagine) - n + 0.5) / (n + 0.5)) for p, n in presenze.items()}
+                self.media = max(1, sum(p.lunga for p in pagine) / max(1, len(pagine)))
+            if not aperto:
+                return None
+            qui = nuovi[aperto][1]
+            if qui.materia.startswith("fuori:"):  # una copia, per esempio in Download, di un PDF della cartella: vale quella
+                qui = next((d for d in self.documenti if d is not qui and d.file.name == aperto.name
+                            and [p.testo for p in d.pagine] == [p.testo for p in qui.pagine]), qui)
+            return qui
+
+    def riassunto(self):
+        """Che cosa c'è nella cartella, in una frase."""
+        conta = Counter(d.materia for d in self.documenti if not d.materia.startswith("fuori:"))
+        frase = ", ".join(f"{m}: {n} PDF" for m, n in conta.items()) or "nessun PDF: aggiungine quando vuoi"
+        muti = [d.nome for d in self.documenti if not any(p.lunga for p in d.pagine)]
+        if self.tagliata:
+            frase += f". Uso solo i primi {MASSIMO}"
+        if muti:
+            frase += f". Senza testo, quindi non ricercabili: {', '.join(muti[:3])}" + (" e altri" if len(muti) > 3 else "")
+        if self.illeggibili:
+            frase += f". Non leggibili: {', '.join(self.illeggibili[:3])}" + (" e altri" if len(self.illeggibili) > 3 else "")
+        return frase + "."
+
+    def _punti(self, pagina, cercate):
+        return sum(forza * self.peso.get(p, 0) * n * 2.2 / (n + 1.2 * (0.25 + 0.75 * pagina.lunga / self.media))
+                   for p, forza in cercate.items() if (n := pagina.conta.get(p)))
+
+    def _copre(self, pagina, chieste):
+        """Quanta parte della domanda si ritrova nella pagina, da 0 a 1. Le parole mai viste contano la metà delle più rare."""
+        ignota = max(self.peso.values(), default=1) / 2
+        totale = sum(self.peso.get(p, ignota) for p in chieste)
+        return sum(self.peso.get(p, 0) for p in chieste if p in pagina.conta) / totale if totale else 0
+
+    def collegate(self, qui=None, domanda="", quante=5):
+        """Le pagine utili a una domanda. Con una pagina aperta: quelle intorno, le più vicine del corso e, solo se rispondono
+        meglio, quelle di altri corsi. Senza, le migliori di tutto l'archivio."""
+        chieste = Counter(set(parole(domanda)))
+        visti, utili = {qui.testo} if qui else set(), []
+        for p in (p for d in self.documenti for p in d.pagine):
+            if p.superata or not p.lunga or p is qui or p.testo in visti:
+                continue  # lo stesso PDF in due cartelle non deve occupare due posti
+            if qui and p.documento is qui.documento and (contenuta(p, qui) or contenuta(qui, p)):
+                continue
+            visti.add(p.testo)
+            utili.append(p)
+
+        def migliori(pagine, cercate, quante):
+            return [p for p in sorted(pagine, key=lambda p: self._punti(p, cercate), reverse=True)[:quante] if self._punti(p, cercate) > 0]
+        if not qui:
+            return migliori([p for p in utili if self._copre(p, chieste) >= 0.5], chieste, quante)
+        stesso = [p for p in utili if p.documento is qui.documento]
+        intorno = [p for p in stesso if p.numero < qui.numero][-2:] + [p for p in stesso if p.numero > qui.numero][:1]
+        del_corso = [p for p in utili if p.documento.materia == qui.documento.materia]
+        cercate = Counter({p: 1 for p in qui.conta})
+        cercate.update({p: 5 for p in chieste})  # ciò che si chiede conta più di ciò che si vede
+        scelte = migliori([p for p in del_corso if p not in intorno], cercate, quante)
+        if not chieste:
+            return intorno + scelte
+        soglia = max((self._punti(p, chieste) for p in [qui, *del_corso]), default=0)
+        altrove = [p for p in utili if p.documento.materia != qui.documento.materia
+                   and self._punti(p, chieste) > soglia and self._copre(p, chieste) >= 0.6]
+        fuori = qui.documento.materia.startswith("fuori:")
+        return scelte[:3] + migliori(altrove, chieste, 5 if fuori else 2) + intorno + scelte[3:]
+
+
+def leggi(file):
+    with _pdfium:
+        documento = pypdfium2.PdfDocument(file)
+        try:
+            return [p.get_textpage().get_text_range() for p in documento]
+        finally:
+            documento.close()
+
+
+def testo_pagina(file, numero):
+    with _pdfium:
+        documento = pypdfium2.PdfDocument(file)
+        try:
+            return pulisci(documento[numero - 1].get_textpage().get_text_range())
+        finally:
+            documento.close()
+
+
+def immagine(file, numero):
+    """PNG nitido di una pagina."""
+    with _pdfium:
+        documento = pypdfium2.PdfDocument(file)
+        try:
+            pagina = documento[numero - 1]
+            b = pagina.render(scale=LATO / max(pagina.get_size()), prefer_bgrx=True)
+            return png(b.width, b.height, bytes(b.buffer))
+        finally:
+            documento.close()
+
+
+def materiale(pagine, documenti, massimo):
+    """Il testo da dare a Qwen4, entro `massimo` caratteri, e le sigle delle pagine che ci sono entrate.
+
+    `documenti` sono i nomi già usati nella conversazione: il primo è quello aperto (anche vuoto) e si cita "p. 12", gli
+    altri con una lettera, "B p. 3". Quelli nuovi vengono aggiunti."""
+    blocchi, sigle, lungo = [], [], 0
+    for p in pagine:
+        d = p.documento
+        nuovo = d.nome not in documenti
+        posto = len(documenti) if nuovo else documenti.index(d.nome)
+        if posto > 25:
+            continue
+        sigla = (f"{chr(65 + posto)} " if posto else "") + f"p. {p.numero}"
+        blocco = f"[{sigla}]" + (f" (dal file {d.nome})" if posto else "") + f"\n{p.testo[:1800]}"
+        if lungo + len(blocco) > massimo:
+            continue
+        if nuovo:
+            documenti.append(d.nome)
+        blocchi.append(blocco)
+        sigle.append(sigla)
+        lungo += len(blocco)
+    return "\n\n".join(blocchi), sigle

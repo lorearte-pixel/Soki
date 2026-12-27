@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src data:; connect-src 'self'">
+<title>Soki</title>
+<link rel="stylesheet" href="katex/katex.min.css">
+<link rel="stylesheet" href="pagina.css">
+</head>
+<body>
+<header>
+  <button id="cattura" title="Cattura una zona qualsiasi dello schermo (Ctrl+Alt+Q)">Cattura</button>
+  <button id="appunti">Appunti</button><button id="cartella" title="Scegli la cartella con i PDF dei tuoi corsi, una sottocartella per corso">Cartella</button><button id="ricomincia" hidden>Ricomincia</button>
+  <span id="guardo"></span><button id="spegni" title="Spegne Qwen4 e libera la scheda video. Si riaccende alla prossima domanda.">Spegni</button>
+</header>
+<img id="anteprima" alt="Zona catturata" hidden>
+<div id="altrove" hidden><span id="dove"></span><button id="mostra">Mostra</button></div>
+<main id="testo" aria-live="polite"></main>
+<dialog id="lettore">
+  <div id="barra"><span id="titolo"></span><button id="prima" aria-label="Pagina precedente">‹</button><button id="dopo" aria-label="Pagina successiva">›</button><button id="chiudi">Chiudi</button></div>
+  <img id="foglio" alt="Pagina del corso">
+</dialog>
+<footer>
+  <div id="pronte"></div>
+  <div id="prova" hidden></div>
+  <div id="riga"><textarea id="campo" rows="1" placeholder="Scrivi una domanda, anche con formule: $e^{At}$" aria-label="Domanda"></textarea><button id="invio">Chiedi</button></div>
+  <div id="sotto"><span id="stato" role="status"></span><label><input type="checkbox" id="meglio"> Pensaci di più</label></div>
+</footer>
+<script src="katex/katex.min.js"></script><script src="formule.js"></script><script src="disegno.js"></script><script src="pagina.js"></script>
+</body>
+</html>

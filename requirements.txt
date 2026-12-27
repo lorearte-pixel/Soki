@@ -1,0 +1,2 @@
+pywebview==6.2.1
+pypdfium2==5.16.1

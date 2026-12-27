@@ -1,0 +1,8 @@
+__pycache__/
+.venv/
+*.log
+# dati personali e impostazioni di questo PC
+memoria/
+config.json
+# troppo grandi per Git
+modelli/

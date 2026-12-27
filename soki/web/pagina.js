@@ -1,0 +1,158 @@
+"use strict";
+const $ = (id) => document.getElementById(id);
+let api = null, occupata = false, risposta = null, testo = "", fonti = { documenti: [], sigle: [] }, mostrata = null;
+
+// "Analisi/lezione1.pdf" diventa "lezione1", o "Analisi · lezione1" se il corso non è quello della pagina aperta.
+function breve(nome) {
+  const [corso, ...resto] = nome.split("/");
+  const file = nome.split("/").pop().replace(/\.pdf$/i, "");
+  return resto.length && corso !== fonti.documenti[0].split("/")[0] ? `${corso} · ${file}` : file;
+}
+
+// Solo le pagine davvero date a Qwen4 diventano un pulsante: una citazione inventata resta segnata come tale.
+function rimando(r) {
+  if (!fonti.sigle.includes(r.sigla)) {
+    const n = nodo("span", "inventata", `[${r.sigla}?]`);
+    n.title = "Pagina non consultata: citazione da non considerare";
+    return n;
+  }
+  const b = nodo("button", "rimando", `p. ${r.numero}`);
+  if (r.documento) b.append(nodo("small", "", " " + breve(fonti.documenti[r.documento])));
+  b.title = `Mostra la pagina\n${fonti.documenti[r.documento]}`;
+  const nome = fonti.documenti[r.documento];
+  b.onclick = () => mostra(nome, r.numero);
+  return b;
+}
+
+async function mostra(nome, numero) {
+  const p = await api.pagina(nome, numero);
+  if (!p) { if (!mostrata || !$("lettore").open) $("stato").textContent = `Non trovo più ${nome}, p. ${numero}.`; return; }
+  mostrata = [nome, numero];
+  $("foglio").src = p.immagine;
+  $("titolo").textContent = p.titolo;
+  if (!$("lettore").open) $("lettore").showModal();
+}
+
+// La domanda dell'utente, a destra, con l'eventuale ritaglio.
+function fumetto(t, ritaglio) {
+  const d = $("testo").appendChild(nodo("div", "domanda"));
+  disegna(d, t, false);
+  if (ritaglio) { const i = nodo("img"); i.src = ritaglio; i.alt = "Pezzo di slide"; d.append(i); }
+  return d;
+}
+
+function segna(b) { b.textContent = "Negli appunti ✓"; b.disabled = true; }
+
+function barra(id, salvata) {
+  if (!document.body.classList.contains("studio")) return;
+  const b = $("testo").appendChild(nodo("div", "sotto-risposta")).appendChild(nodo("button", "", "Salva negli appunti"));
+  b.dataset.voce = id;
+  b.onclick = () => api.salva(id);
+  if (salvata) segna(b);
+}
+
+const azioni = {
+  stato: (t) => { $("stato").textContent = t; },
+  guardo: (t) => { $("guardo").textContent = $("guardo").title = t; },
+  pulisci: () => { $("testo").replaceChildren(); $("altrove").hidden = true; },
+  riprendi: (voci) => {
+    const adesso = fonti;
+    for (const v of voci) {
+      fumetto(v.domanda, v.ritaglio);
+      fonti = v.fonti;
+      disegna($("testo").appendChild(nodo("div", "risposta")), v.risposta, false);
+      barra(v.id, v.salvata);
+    }
+    fonti = adesso;
+    $("ricomincia").hidden = !voci.length;
+    $("testo").scrollTop = $("testo").scrollHeight;
+  },
+  voce: (id) => { barra(id, false); $("ricomincia").hidden = false; },
+  salvata: (id) => { const b = document.querySelector(`[data-voce="${id}"]`); if (b) segna(b); },
+  altrove: (a) => {
+    $("altrove").hidden = !a;
+    if (a) $("dove").textContent = `A p. ${a.pagina} hai già ${a.domande === 1 ? "una domanda" : a.domande + " domande"}.`;
+  },
+  nota: (t) => { if ($("testo").childElementCount) $("testo").append(nodo("div", "nota", t)); },
+  anteprima: (dati) => { $("anteprima").src = dati; $("anteprima").hidden = false; },
+  domanda: (q) => {
+    const d = fumetto(q.testo, q.ritaglio);
+    if ($("campo").value.trim() === q.testo) { $("campo").value = ""; anteprimaFormula(); }
+    risposta = $("testo").appendChild(nodo("div", "risposta"));
+    risposta.append(nodo("span", "attesa", "…"));
+    testo = "";
+    d.scrollIntoView({ block: "start" });
+  },
+  pezzo: (t) => { testo += t; disegna(risposta, testo, true); },
+  occupata: (v) => {
+    occupata = v;
+    $("invio").textContent = v ? "Ferma" : "Chiedi";
+    document.querySelectorAll("#pronte button").forEach((b) => { b.disabled = v; });
+    if (!v && risposta) { if (testo) disegna(risposta, testo, false); else risposta.remove(); risposta = null; }
+  },
+  cartella: (c) => { $("cartella").title = `${c}\nClic per cambiarla`; },
+  fonti: (f) => { fonti = f; },
+  fuoco: () => $("campo").focus(),
+};
+
+// Chiamata dal programma con una lista di [nome, dato].
+function ricevi(eventi) {
+  const t = $("testo");
+  const inFondo = t.scrollHeight - t.scrollTop - t.clientHeight < 40;
+  for (const [nome, dato] of eventi) azioni[nome](dato);
+  // Chi è risalito a rileggere resta dov'è.
+  if (inFondo && eventi.some(([n]) => n === "pezzo" || n === "occupata")) t.scrollTop = t.scrollHeight;
+}
+
+function anteprimaFormula() {
+  const v = $("campo").value;
+  $("prova").hidden = !dividi(v).some((p) => p.tipo === "formula");
+  if (!$("prova").hidden) disegna($("prova"), v, true);
+  $("campo").style.height = "auto";
+  $("campo").style.height = Math.min($("campo").scrollHeight + 2, 140) + "px";
+}
+
+async function invia() {
+  if (occupata) { api.ferma(); return; }
+  const v = $("campo").value.trim();
+  if (v && await api.chiedi(v, false, $("meglio").checked)) { $("campo").value = ""; anteprimaFormula(); }
+}
+
+window.addEventListener("pywebviewready", async () => {
+  api = window.pywebview.api;
+  ganci.copia = (t) => api.copia(t);
+  ganci.rimando = rimando;
+  const c = await api.configura();
+  document.body.classList.add(c.tipo);
+  for (const nome of c.pronte) {
+    const pezzo = nome === c.pezzo;
+    const b = nodo("button", pezzo ? "principale" : "", nome);
+    // Se nel campo c'è già una domanda, vale quella per il pezzo scelto.
+    b.onclick = () => pezzo ? api.ritaglia($("campo").value, $("meglio").checked) : api.chiedi(nome, true, $("meglio").checked);
+    if (pezzo) b.title = "Trascina un rettangolo sulla slide (Ctrl+Alt+P). Se hai scritto una domanda, userò quella.";
+    $("pronte").append(b);
+  }
+  $("cattura").onclick = () => api.cattura();
+  $("spegni").onclick = () => api.spegni();
+  $("appunti").onclick = () => api.appunti();
+  $("cartella").onclick = () => api.cartella();
+  $("mostra").onclick = () => api.mostra();
+  $("ricomincia").onclick = () => {
+    const b = $("ricomincia");
+    if (b.dataset.sicuro) { api.ricomincia(); b.hidden = true; }
+    b.textContent = b.dataset.sicuro ? "Ricomincia" : "Cancello questa conversazione?";
+    if (b.dataset.sicuro) delete b.dataset.sicuro; else {
+      b.dataset.sicuro = "1";
+      setTimeout(() => { delete b.dataset.sicuro; b.textContent = "Ricomincia"; }, 4000);
+    }
+  };
+  $("invio").onclick = invia;
+  $("campo").oninput = anteprimaFormula;
+  $("campo").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (!occupata) invia(); } };
+  $("prima").onclick = () => mostra(mostrata[0], mostrata[1] - 1);
+  $("dopo").onclick = () => mostra(mostrata[0], mostrata[1] + 1);
+  $("chiudi").onclick = () => $("lettore").close();
+  $("lettore").onclick = (e) => { if (e.target === $("lettore")) $("lettore").close(); };
+  $("lettore").onkeydown = (e) => { if (e.key === "ArrowLeft") $("prima").click(); if (e.key === "ArrowRight") $("dopo").click(); };
+  api.pronta();
+});

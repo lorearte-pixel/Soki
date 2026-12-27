@@ -1,0 +1,253 @@
+import json
+import shutil
+import struct
+import subprocess
+import tempfile
+import time
+import unittest
+import zlib
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from soki import config, memoria
+from soki.app import Ponte
+from soki.corso import Archivio, materiale, parole, percorso, pulisci
+from soki.dialogo import COPIA, Dialogo, accorcia, contenuto, immagine_url
+from soki.motore import Occupato, pezzi
+from soki.studio import altra_slide
+from soki.server import Server
+from soki.velo import rettangolo
+from soki.windows import campione, png
+
+FORMULE_JS = Path(__file__).resolve().parent.parent / "soki" / "web" / "formule.js"
+
+
+def riga(**dati):
+    return b"data: " + json.dumps(dati).encode() + b"\n"
+
+
+class Soki(unittest.TestCase):
+    def test_png_conserva_i_colori_e_le_righe(self):
+        # 2x2: rosso, verde / blu, bianco, in ordine BGRA
+        dati = png(2, 2, bytes([0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0, 0, 255, 255, 255, 0]))
+        self.assertEqual(struct.unpack(">II", dati[16:24]), (2, 2))
+        i = dati.index(b"IDAT")
+        n = struct.unpack(">I", dati[i - 4:i])[0]
+        self.assertEqual(zlib.decompress(dati[i + 4:i + 4 + n]), bytes([0, 255, 0, 0, 0, 255, 0, 0, 0, 0, 255, 255, 255, 255]))
+
+    def test_rettangolo_in_ogni_verso_anche_sul_monitor_a_sinistra(self):
+        self.assertEqual(rettangolo((-100, 50), (20, 10)), (-100, 10, 120, 40))
+        self.assertEqual(rettangolo((20, 10), (-100, 50)), (-100, 10, 120, 40))
+
+    def test_flusso_separa_pensiero_testo_e_fine(self):
+        righe = [b"\n", riga(choices=[{"delta": {"role": "assistant", "content": None}}]),
+                 riga(choices=[{"delta": {"reasoning_content": "mm"}}]), riga(choices=[{"delta": {"content": "perché"}}]),
+                 riga(choices=[{"delta": {}, "finish_reason": "stop"}]), b"data: [DONE]\n"]
+        self.assertEqual(list(pezzi(righe)), [("pensiero", "mm"), ("testo", "perché"), ("fine", "stop")])
+        with self.assertRaises(Occupato):
+            list(pezzi([riga(error={"message": "x"})]))
+
+    def test_pause(self):
+        p = [{"da": "12:55", "a": "13:15"}]
+        self.assertEqual([config.pausa(p, *o) is not None for o in ((12, 54), (12, 55), (13, 15), (13, 16))], [False, True, True, False])
+
+    def test_impostazioni_sbagliate_spiegate(self):
+        file = self.radice / "config.json"
+        with self.assertRaisesRegex(config.ConfigErrata, "Manca config.json"):
+            config.leggi(file)
+        file.write_text("{", encoding="utf-8")
+        with self.assertRaisesRegex(config.ConfigErrata, "scritto male"):
+            config.leggi(file)
+        dati = {"server": str(file), "modello": str(file), "occhi": str(self.radice / "manca.gguf")}
+        file.write_text(json.dumps(dati), encoding="utf-8")
+        with self.assertRaisesRegex(config.ConfigErrata, "occhi.*manca.gguf"):
+            config.leggi(file)
+        file.write_text(json.dumps({**dati, "occhi": str(file), "contesto": 8192}), encoding="utf-8")
+        letta = config.leggi(file)
+        self.assertEqual((letta["contesto"], letta["porta"]), (8192, 8092))
+        comando = Server(letta, self.radice).comando()
+        self.assertEqual(comando[comando.index("--host") + 1], "127.0.0.1")  # mai visibile dalla rete
+
+    def test_slide_cambiata_ma_non_per_un_cursore(self):
+        def vista(neri, largo=400, alto=300):
+            pixel = bytearray(b"\xff" * (largo * alto * 4))
+            pixel[:neri * 4] = b"\0" * (neri * 4)
+            return largo, alto, campione(bytes(pixel))
+        self.assertTrue(altra_slide(None, vista(0)))
+        self.assertFalse(altra_slide(vista(0), vista(0)))
+        self.assertFalse(altra_slide(vista(0), vista(40)))  # un cursore, 2x20
+        self.assertTrue(altra_slide(vista(0), vista(1200)))  # una riga in più
+        self.assertTrue(altra_slide(vista(0), vista(0, 410)))
+
+    def test_dialogo_ricorda_la_conversazione_e_copia_solo_quando_serve(self):
+        class Finto:
+            def chiedi(self, messaggi, ragionamento, ferma, sistema):
+                visti.append((messaggi, ragionamento))
+                yield "testo", "risposta"
+                yield "fine", "stop"
+        visti, eventi, copiati = [], [], []
+        d = Dialogo(Finto(), lambda n, v=None: eventi.append((n, v)), "s", ((COPIA, "Trascrivi"),), lambda domanda: "" if domanda != "vuota" else None, copiati.append)
+
+        def chiedi(*a):
+            self.assertTrue(d.chiedi(*a))
+            fine = time.time() + 5
+            while d.occupata and time.time() < fine:
+                time.sleep(0.01)
+        d.nuova_immagine(b"x")
+        chiedi(COPIA, True)
+        chiedi("e poi?", False, True)
+        self.assertEqual(copiati, ["risposta"])
+        self.assertEqual([len(m) for m, _ in visti], [1, 3])
+        self.assertEqual([r for _, r in visti], ["low", "high"])
+        self.assertEqual(visti[0][0][0]["content"][1]["text"], "Trascrivi")
+        self.assertIn(("domanda", {"testo": COPIA, "ritaglio": None}), eventi)
+        self.assertEqual([(v["domanda"], v["risposta"]) for v in d.voci], [(COPIA, "risposta"), ("e poi?", "risposta")])
+        # riprendendo da ciò che era salvato, Qwen4 riceve la stessa conversazione
+        prima = d.messaggi
+        d.nuova_immagine(b"x", voci=d.voci)
+        self.assertEqual(d.messaggi, prima)
+        self.assertFalse(d.chiedi("   "))
+        self.assertFalse(d.chiedi("vuota"))
+
+    def test_conversazione_lunga_perde_solo_gli_scambi_vecchi(self):
+        foto = immagine_url(png(28, 28, bytes(28 * 28 * 4)))  # pesa 3
+        m = [{"role": "user", "content": contenuto("x" * 47, foto)}]
+        m += [{"role": "ab"[i % 2], "content": str(i) * 50} for i in range(6)]
+        self.assertEqual(accorcia(m, 1000), m)
+        self.assertEqual(accorcia(m, 260), [m[0], m[1], *m[4:]])
+        self.assertEqual(accorcia(m, 1), [m[0], m[1], m[6]])
+
+    def test_memoria_e_appunti(self):
+        foto = immagine_url(png(1, 1, bytes(4)))
+        voce = {"id": "a1", "domanda": "Perché?", "risposta": "IN PIÙ\nVedi [p. 2, B p. 3] e [p. 9]: $x$", "ritaglio": foto,
+                "fonti": {"documenti": ["a b.pdf", "due.pdf"], "sigle": ["p. 2", "B p. 3"]}}
+        with tempfile.TemporaryDirectory() as t, patch.object(memoria, "MEMORIA", Path(t, "m")), patch.object(memoria, "APPUNTI", Path(t, "a")):
+            chiave = memoria.impronta("A.pdf", 2, "testo")
+            self.assertEqual(chiave, memoria.impronta("a.PDF", 2, "testo"))
+            self.assertNotEqual(chiave, memoria.impronta("a.pdf", 2, "altro corso"))
+            self.assertEqual(memoria.leggi(chiave), [])
+            memoria.scrivi(chiave, "a.pdf", 2, [voce])
+            self.assertEqual(memoria.leggi(chiave), [voce])
+            memoria.dimentica(chiave)
+            self.assertEqual(memoria.leggi(chiave), [])
+            self.assertIsNone(memoria.pagina_appunti("Corso"))
+            file = {"a b.pdf": Path("C:/x/a b.pdf"), "due.pdf": Path("C:/x/due.pdf")}
+            for _ in range(2):
+                dove = memoria.salva_appunto("Corso", voce, "p. 2", (file["a b.pdf"], 2), file)
+            testo = dove.read_text(encoding="utf-8")
+            self.assertEqual((testo.count("# Corso\n"), testo.count("**Perché?**")), (1, 2))
+            self.assertIn("[p. 2](file:///C:/x/a%20b.pdf#page=2), [due, p. 3](file:///C:/x/due.pdf#page=3)", testo)
+            self.assertIn("[p. 9?]", testo)
+            self.assertTrue(Path(t, "a", "immagini", "a1.png").exists())
+            self.assertNotIn("@", memoria.pagina_appunti("Corso").read_text(encoding="utf-8").replace("@media", ""))
+
+    def test_solo_i_pdf_del_computer(self):
+        self.assertEqual(percorso("file:///C:/Corsi/Parte%202%C3%A0%231.PDF#page=4"), Path("C:/Corsi/Parte 2à#1.PDF"))
+        for altro in ("https://x.it/a.pdf", "file:///C:/a.txt", "chrome-extension://abc/index.html", ""):
+            self.assertIsNone(percorso(altro))
+
+    def test_accenti_e_plurali(self):
+        self.assertEqual(pulisci("Propriet`a, `e, perch´e"), "Proprietà, è, perché")
+        self.assertEqual(parole("Gli autovalori"), parole("autovalore"))
+
+    def archivio(self, radice, **corsi):
+        """Una cartella finta: Corso={"file.pdf": ["testo pagina 1", ...]}. I testi stanno nei file stessi."""
+        for corso, file in corsi.items():
+            for nome, testi in file.items():
+                Path(radice, corso).mkdir(exist_ok=True)
+                Path(radice, corso, nome).write_text("\f".join(testi), encoding="utf-8")
+        return Archivio(Path(radice))
+
+    def setUp(self):
+        finta = patch("soki.corso.leggi", side_effect=lambda f: f.read_text(encoding="utf-8").split("\f"))
+        finta.start()
+        self.addCleanup(finta.stop)
+        cartella = tempfile.TemporaryDirectory()
+        self.addCleanup(cartella.cleanup)
+        self.radice = Path(cartella.name, "Corsi")
+        self.radice.mkdir()
+
+    def test_pagine_collegate(self):
+        a = self.archivio(self.radice, Fisica={"a.pdf": [
+            "Introduzione corso", "Autovalori matrice definizione", "Serbatoio livello acqua", "Pendolo",
+            "Pendolo equazione moto", "Pendolo equazione moto attrito viscoso", "Circuito elettrico", "Stabilità autovalori pendolo"]})
+        d = a.aggiorna(self.radice / "Fisica" / "a.pdf")
+        self.assertEqual([p.numero for p in d.pagine if p.superata], [4, 5])
+        # dalla slide 5, ancora incompleta: le due prima senza il suo stesso passo 4, quella dopo la 6, poi gli argomenti vicini
+        self.assertEqual([p.numero for p in a.collegate(d.pagine[4])], [2, 3, 7, 8])
+        self.assertEqual([p.numero for p in a.collegate(d.pagine[7], "autovalori", 1)], [2, 6, 7])
+        nomi = [d.nome]
+        testo, sigle = materiale(a.collegate(d.pagine[4]), nomi, 90)
+        self.assertTrue(testo.startswith("[p. 2]") and len(testo) <= 100)
+        self.assertEqual(nomi, ["Fisica/a.pdf"])
+
+    def test_prima_il_corso_poi_gli_altri(self):
+        a = self.archivio(self.radice, Controlli={"lezione1.pdf": ["Sistema lineare matrice stato", "Matrice esponenziale stato"],
+                                                  "lezione2.pdf": ["Stabilità sistema autovalori"]},
+                          Analisi={"lezione1.pdf": ["Matrice hessiana massimi minimi", "Integrale curvilineo campo vettoriale", "Serie Taylor"]})
+        d = a.aggiorna(self.radice / "Controlli" / "lezione1.pdf")
+
+        def trova(domanda):
+            return [(p.documento.nome, p.numero) for p in a.collegate(d.pagine[0], domanda)]
+        self.assertNotIn("Analisi/lezione1.pdf", [n for n, _ in trova("")])
+        self.assertEqual(trova("stabilità e autovalori")[0], ("Controlli/lezione2.pdf", 1))
+        self.assertNotIn("Analisi/lezione1.pdf", [n for n, _ in trova("la matrice dello stato")])
+        self.assertIn(("Analisi/lezione1.pdf", 2), trova("che cos'è un integrale curvilineo?"))
+        # stesso nome in due corsi: lettere diverse, e quelle già usate non cambiano
+        nomi = ["Controlli/lezione1.pdf"]
+        sigle = materiale(a.collegate(d.pagine[0], "integrale curvilineo"), nomi, 5000)[1]
+        self.assertIn(f"{chr(65 + nomi.index('Analisi/lezione1.pdf'))} p. 2", sigle)
+        prima = list(nomi)
+        materiale(a.collegate(d.pagine[0], "stabilità autovalori"), nomi, 5000)
+        self.assertEqual(nomi[:len(prima)], prima)
+        # senza slide si cerca ovunque, e una domanda che non c'entra non trova niente
+        self.assertEqual([(p.documento.nome, p.numero) for p in a.collegate(None, "serie di Taylor")], [("Analisi/lezione1.pdf", 3)])
+        self.assertEqual(a.collegate(None, "ricetta della carbonara"), [])
+
+    def test_cartella_che_cambia(self):
+        a = self.archivio(self.radice, Controlli={"uno.pdf": ["Pendolo semplice"]})
+        a.aggiorna()
+        primo = a.documenti[0]
+        self.archivio(self.radice, Analisi={"due.pdf": ["Serie Fourier"], "rotto.pdf": ["x"]})
+        letto = a.documenti
+        with patch("soki.corso.leggi", side_effect=lambda f: 1 / 0 if f.name == "rotto.pdf" else ["Serie Fourier"]):
+            a.aggiorna()
+        self.assertIsNot(a.documenti, letto)
+        self.assertIn(primo, a.documenti)  # ciò che non è cambiato non viene riletto
+        self.assertEqual(a.riassunto(), "Analisi: 1 PDF, Controlli: 1 PDF. Non leggibili: Analisi/rotto.pdf.")
+        (self.radice / "Analisi" / "rotto.pdf").unlink()
+        (self.radice / "Controlli" / "uno.pdf").unlink()
+        a.aggiorna()
+        self.assertEqual([d.nome for d in a.documenti], ["Analisi/due.pdf"])
+        # una copia altrove vale come quella della cartella
+        copia = self.radice.parent / "Downloads"
+        copia.mkdir()
+        (copia / "due.pdf").write_text("Serie Fourier", encoding="utf-8")
+        self.assertEqual(a.aggiorna(copia / "due.pdf").nome, "Analisi/due.pdf")
+
+    def test_ricomincia_non_tocca_le_slide_dalla_cattura(self):
+        app = Mock()
+        Ponte(app, app.ritaglio).ricomincia()
+        app.lavori.put.assert_not_called()
+        Ponte(app, app.pannello).ricomincia()
+        app.lavori.put.assert_called_once()
+
+    @unittest.skipUnless(shutil.which("node"), "serve node")
+    def test_rimandi_alle_pagine(self):
+        casi = {"[p. 12]": ["p. 12"], "[B p. 3, 4]": ["B p. 3", "B p. 4"], "[p. 7; C p. 2]": ["p. 7", "C p. 2"],
+                "[C p. 2, p. 7]": ["C p. 2", "p. 7"], "[p. 1 del libro]": None}
+        codice = f"const f=require({json.dumps(str(FORMULE_JS))});console.log(JSON.stringify({json.dumps(list(casi))}.map(t=>{{const r=f.rimandi(t);return r&&r.map(x=>x.sigla)}})))"
+        esito = subprocess.run(["node", "-e", codice], capture_output=True, text=True, encoding="utf-8", check=True)
+        self.assertEqual(json.loads(esito.stdout), list(casi.values()))
+
+    @unittest.skipUnless(shutil.which("node"), "serve node")
+    def test_formule_distinte_dai_dollari(self):
+        casi = {"Se $x_0=1$ allora": ["testo", "formula", "testo"], "$$a\n=b$$": ["formula"], "\\(a\\) e \\[b\\]": ["formula", "testo", "formula"],
+                "costa 5$ e poi 7$ in tutto": ["testo"], "arriva $e^{A": ["testo", "sospesa"], "tre \\$ scritti": ["testo"]}
+        codice = f"const f=require({json.dumps(str(FORMULE_JS))});console.log(JSON.stringify({json.dumps(list(casi))}.map(t=>f.dividi(t).map(p=>p.tipo))))"
+        esito = subprocess.run(["node", "-e", codice], capture_output=True, text=True, encoding="utf-8", check=True)
+        self.assertEqual(json.loads(esito.stdout), list(casi.values()))
+
+
+if __name__ == "__main__":
+    unittest.main()
