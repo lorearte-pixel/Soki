@@ -566,6 +566,24 @@ class Soki(unittest.TestCase):
                 time.sleep(0.01)
             self.assertEqual(d.voci[0]["domanda"], "apri una parentesi sul livello di trasporto")
 
+    def test_albero_della_cartella(self):
+        self.archivio(self.radice, Reti={"a.pdf": ["x"]})
+        (self.radice / "Reti" / "Esami").mkdir()
+        (self.radice / "Reti" / "Esami" / "b.pdf").write_text("y", encoding="utf-8")
+        (self.radice / "Reti" / "note.txt").write_text("z", encoding="utf-8")
+        aperti = []
+        with (patch("soki.studio.memoria.impostazioni", lambda **k: {"cartella": str(self.radice)}),
+              patch("soki.studio.apri.in_chrome", lambda *a: aperti.append(a))):
+            studio = Studio(lambda *a: None)
+            atteso = {"nome": "Corsi", "file": ["Reti/a.pdf", "Reti/Esami/b.pdf"], "tagliata": False, "aperto": None}
+            self.assertEqual(studio.albero(), atteso)
+            studio.apri_pdf("Reti/Esami/b.pdf")  # anche se non è ancora stato letto
+            self.assertEqual(aperti, [(self.radice / "Reti" / "Esami" / "b.pdf", None)])
+            studio.davanti = self.radice / "Reti" / "a.pdf", 3
+            self.assertEqual(studio.albero()["aperto"], "Reti/a.pdf")
+            studio.archivio.cartella = None
+            self.assertIsNone(studio.albero())
+
     def test_indirizzo_aperto_in_chrome(self):
         with patch.object(apri, "chrome", return_value="chrome.exe"), patch("soki.apri.subprocess.Popen") as avviato:
             file = Path("C:/Corsi/8  - Chiamate à#1.pdf")

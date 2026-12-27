@@ -61,6 +61,9 @@ Un clic su una formula ne copia il LaTeX. Puoi scriverne anche tu, tra dollari: 
 Con "Cartella" scegli una volta sola dove tieni i PDF, con una sottocartella per corso. Soki può consultarli tutti e si accorge
 da solo dei file aggiunti o tolti.
 
+Poi lo stesso pulsante apre l'albero delle cartelle: un clic su un PDF lo apre in Chrome, quello che stai guardando è in verde. In
+fondo c'è "Cambia cartella".
+
 - Le pagine del corso aperto hanno la precedenza. Quelle degli altri corsi entrano solo se rispondono meglio alla domanda
   scritta; i pulsanti usano solo il corso del PDF aperto.
 - Si può chiedere anche senza slide, per esempio "dove si parla della forma di Jordan?".

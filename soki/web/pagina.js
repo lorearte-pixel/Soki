@@ -134,6 +134,47 @@ async function rispostaScheda(sapevo) {
     : giorni === 1 ? "Te la ripropongo da domani." : `Te la ripropongo tra ${giorni} giorni.`;
 }
 
+// L'albero dei PDF, sotto il pulsante "Cartella". Le cartelle restano aperte o chiuse come le si lascia.
+const inOrdine = new Intl.Collator("it", { numeric: true }).compare; // "6 - OSI" prima di "10 - RPC"
+const cartelleAperte = new Set();
+
+function ramo(dove, file, percorso, aperto) {
+  const sotto = new Map(), qui = [];
+  for (const f of file) {
+    const [primo, ...resto] = f.slice(percorso.length).split("/");
+    if (!resto.length) qui.push(primo);
+    else sotto.set(primo, [...(sotto.get(primo) || []), f]);
+  }
+  for (const nome of [...sotto.keys()].sort(inOrdine)) {
+    const suo = `${percorso}${nome}/`, d = dove.appendChild(nodo("details")), s = d.appendChild(nodo("summary", "", nome));
+    s.append(nodo("small", "", ` ${sotto.get(nome).length}`));
+    d.open = cartelleAperte.has(suo);
+    d.ontoggle = () => { if (d.open) cartelleAperte.add(suo); else cartelleAperte.delete(suo); };
+    ramo(d.appendChild(nodo("div", "ramo")), sotto.get(nome), suo, aperto);
+  }
+  for (const nome of qui.sort(inOrdine)) {
+    const b = dove.appendChild(nodo("button", percorso + nome === aperto ? "foglia aperta" : "foglia", nome.replace(/\.pdf$/i, "")));
+    b.title = percorso + nome === aperto ? "È quello che stai guardando" : "Apri in Chrome";
+    b.onclick = () => { $("albero").hidePopover(); api.apri(percorso + nome, null); };
+  }
+}
+
+async function apriAlbero() {
+  const sotto = $("cartella").getBoundingClientRect().bottom + 6;
+  $("albero").style.top = `${sotto}px`;
+  $("albero").style.maxHeight = `calc(100vh - ${sotto + 10}px)`;
+  const a = await api.albero();
+  $("cambia").textContent = a ? "Cambia cartella…" : "Scegli la cartella dei corsi…";
+  $("rami").replaceChildren();
+  if (!a) return;
+  if (a.aperto) for (let i = a.aperto.indexOf("/"); i > 0; i = a.aperto.indexOf("/", i + 1)) cartelleAperte.add(a.aperto.slice(0, i + 1));
+  $("rami").append(nodo("div", "radice", a.nome));
+  if (!a.file.length) $("rami").append(nodo("div", "radice", "Nessun PDF: aggiungine quando vuoi."));
+  ramo($("rami"), a.file, "", a.aperto);
+  if (a.tagliata) $("rami").append(nodo("div", "radice", `Sono troppi: ne vedi solo ${a.file.length}.`));
+  $("rami").querySelector(".aperta")?.scrollIntoView({ block: "nearest" });
+}
+
 const azioni = {
   stato: (t) => { $("stato").textContent = t; },
   guardo: (t) => { $("guardo").textContent = $("guardo").title = t; },
@@ -186,7 +227,7 @@ const azioni = {
     }
     d.scrollIntoView({ block: "end" });
   },
-  cartella: (c) => { $("cartella").title = `${c}\nClic per cambiarla`; },
+  cartella: (c) => { $("cartella").title = `I PDF in ${c}`; },
   fonti: (f) => { fonti = f; },
   allega: (dati) => { allega(dati); $("campo").focus(); },
   fuoco: () => $("campo").focus(),
@@ -270,7 +311,8 @@ window.addEventListener("pywebviewready", async () => {
   $("no").onclick = () => rispostaScheda(false);
   $("scarta").onclick = () => rispostaScheda(null);
   $("basta").onclick = () => $("scheda").close();
-  $("cartella").onclick = () => api.cartella();
+  $("albero").onbeforetoggle = (e) => { if (e.newState === "open") apriAlbero(); };
+  $("cambia").onclick = () => { $("albero").hidePopover(); api.cartella(); };
   $("mostra").onclick = () => api.mostra();
   $("ricomincia").onclick = () => {
     const b = $("ricomincia");

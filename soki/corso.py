@@ -126,7 +126,7 @@ class Archivio:
         self.documenti, self.peso, self.media = [], {}, 1
         self.blocco = threading.Lock()
 
-    def _elenco(self):
+    def elenco(self):
         """(file, nome, materia) dei PDF della cartella. La materia è la prima sottocartella."""
         if not self.cartella or not self.cartella.is_dir():
             return []
@@ -145,7 +145,7 @@ class Archivio:
     def aggiorna(self, aperto=None, avvisa=lambda testo: None):
         """Rilegge solo ciò che è cambiato. Restituisce il documento aperto, o None se non ce n'è uno."""
         with self.blocco:
-            elenco = self._elenco()
+            elenco = self.elenco()
             if aperto and aperto not in [f for f, _, _ in elenco]:
                 fuori = f"fuori:{aperto.parent}"
                 elenco.append((aperto, aperto.name, fuori))

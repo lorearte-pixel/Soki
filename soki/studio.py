@@ -236,6 +236,17 @@ class Studio:
             self._aggiorna()
             self.invia("stato", f"{self.archivio.cartella.name} → {self.archivio.riassunto()}")
 
+    def albero(self):
+        """I PDF che ci sono adesso nella cartella, anche quelli non ancora letti, e quale si sta guardando. None senza cartella."""
+        cartella = self.archivio.cartella
+        if not cartella or not cartella.is_dir():
+            return None
+        elenco = self.archivio.elenco()
+        self.noti.update({nome: file for file, nome, _ in elenco})
+        ora = self.davanti or (self.pagina_ora and (self.pagina_ora["file"], self.pagina_ora["numero"]))
+        return {"nome": cartella.name, "file": [nome for _, nome, _ in elenco], "tagliata": self.archivio.tagliata,
+                "aperto": next((nome for file, nome, _ in elenco if ora and file == ora[0]), None)}
+
     # --- aprire un PDF ---
 
     def apre(self, motore, dialogo, domanda, ferma):

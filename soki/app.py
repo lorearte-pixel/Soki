@@ -112,6 +112,9 @@ class Ponte:
     def mostra(self):
         self._app.lavori.put(lambda: self._app.studio.mostra(self._app.pannello.dialogo))
 
+    def albero(self):
+        return self._app.studio.albero()
+
     def cartella(self):
         self._app.lavori.put(self._app.scegli_cartella)
 
