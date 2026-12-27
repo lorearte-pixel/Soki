@@ -257,7 +257,7 @@ class Studio:
             self.invia("stato", "Non ho PDF da aprire: scegli prima la cartella dei corsi con “Cartella”.")
             return True
         documenti, testo = apri.richiesta(self.archivio, domanda, self.davanti, dialogo.voci[-1]["risposta"] if dialogo.voci else None)
-        risposta = motore.decidi(testo, ferma, apri.SISTEMA, apri.FORMATO)
+        risposta = motore.decidi(testo, ferma, apri.SISTEMA, apri.formato(documenti))
         if ferma.is_set():
             self.invia("stato", "Fermato.")
             return True

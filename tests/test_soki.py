@@ -506,15 +506,15 @@ class Soki(unittest.TestCase):
         a.aggiorna()
         documenti, testo = apri.richiesta(a, "aprimi la pagina sulla forma di Jordan", (self.radice / "Reti" / "osi.pdf", 1), "ne parla la p. 2")
         self.assertEqual([d.nome for d in documenti], ["Controlli/p1.pdf", "Controlli/p2.pdf", "Reti/osi.pdf"])
-        for pezzo in ("1. Controlli/p1.pdf (2 pagine): Introduzione", "[PDF 1, pagina 2] Forma di Jordan", "APERTO il PDF 3, pagina 1", "ne parla la p. 2"):
+        for pezzo in ("- Controlli/p1.pdf (2 pagine): Introduzione", "[Controlli/p1.pdf, pagina 2] Forma di Jordan", "APERTO Reti/osi.pdf, pagina 1", "ne parla la p. 2"):
             self.assertIn(pezzo, testo)
 
         def letta(*scelte, si=True):
             esito = apri.leggi(json.dumps({"apri": si, "scelte": [{"file": f, "pagina": p} for f, p in scelte]}), documenti)
             return esito and [(d.nome, p) for d, p in esito]
         self.assertIsNone(letta(si=False))
-        self.assertEqual(letta((1, 2), (1, 2), (2, 0)), [("Controlli/p1.pdf", 2), ("Controlli/p2.pdf", None)])
-        self.assertEqual(letta((3, 99), (0, 1), (4, 1), (-1, 1)), [("Reti/osi.pdf", None)])  # pagine e file che non esistono
+        self.assertEqual(letta(("Controlli/p1.pdf", 2), ("Controlli/p1.pdf", 2), ("Controlli/p2.pdf", 0)), [("Controlli/p1.pdf", 2), ("Controlli/p2.pdf", None)])
+        self.assertEqual(letta(("Reti/osi.pdf", 99), ("altro.pdf", 1), (1, 1), (None, 1)), [("Reti/osi.pdf", None)])  # pagine e file che non esistono
         for rotto in ("", "non so", "{}", '{"apri": true, "scelte": [3]}', "[1]"):
             self.assertEqual(apri.leggi(rotto, documenti), [], rotto)
         with patch.object(apri, "QUANTI", 1):  # con troppi PDF restano quelli che c'entrano
@@ -545,7 +545,7 @@ class Soki(unittest.TestCase):
                 while (d.occupata or eventi[-1:] != [("occupata", False)]) and time.time() < fine:
                     time.sleep(0.01)
             osi = self.radice / "Reti" / "6 osi.pdf"
-            chiedi((1, 2))
+            chiedi(("Reti/6 osi.pdf", 2))
             self.assertEqual(aperti, [(osi, 2)])
             self.assertIn(("stato", "Aperto: 6 osi, p. 2."), eventi)
             self.assertNotIn("domanda", dict(eventi))  # non entra nella conversazione
@@ -555,7 +555,7 @@ class Soki(unittest.TestCase):
             visto = osi, 2
             self.assertTrue(studio.segui())
             self.assertEqual((studio.finestra, studio.atteso), (7, None))
-            chiedi((1, 0), (2, 0))
+            chiedi(("Reti/6 osi.pdf", 0), ("Reti/7 servizi.pdf", 0))
             self.assertIn(("scelte", [{"nome": "Reti/6 osi.pdf", "pagina": None}, {"nome": "Reti/7 servizi.pdf", "pagina": None}]), eventi)
             chiedi()
             self.assertIn("Non trovo un PDF", dict(eventi)["stato"])
