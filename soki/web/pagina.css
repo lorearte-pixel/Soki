@@ -1,5 +1,11 @@
 /* L'oro (--accento, e --sopra per ciò che ci sta scritto sopra) è solo per ciò che fa l'utente; slide, corso e più dicono da dove viene la risposta. */
 :root { color-scheme: dark; --fondo: #181818; --piano: #222222; --bordo: #3b3b3b; --testo: #e8e8e8; --tenue: #a3a3a3;
+  --freccia: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 5l7 7-7 7'/%3E%3C/svg%3E");
+  --segnalibro: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3h12v18l-6-5-6 5z'/%3E%3C/svg%3E");
+  --segnalibro-pieno: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3h12v18l-6-5-6 5z'/%3E%3C/svg%3E");
+  --schermo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4h18v12H3zM12 16v4M8 20h8'/%3E%3C/svg%3E");
+  --libro: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zM12 6v14'/%3E%3C/svg%3E");
+  --croce: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v16M4 12h16'/%3E%3C/svg%3E");
   --dolce: cubic-bezier(.2, .8, .2, 1); --accento: #e0ba66; --sopra: #221a08; --mio: #46391f; --slide: #7fcaa0; --corso: #8bb3ee; --piu: #ee917e; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -35,15 +41,27 @@ body.cattura :is(#appunti, #cartella, #ricomincia) { display: none; }
   background: var(--piano); border-bottom: 1px solid var(--bordo); }
 #altrove button { padding: 3px 10px; }
 .domanda img { display: block; max-width: 100%; max-height: 220px; margin: 4px 0 7px; border-radius: 6px; }
-.sotto-risposta { margin: 2px 0 6px; }
-.sotto-risposta { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 10px; font-size: 13px; }
-.conti summary { cursor: pointer; padding: 2px 0; }
-.conti[open] { flex: 1 1 100%; }
-.conti p { margin: 4px 0; }
-.giusti summary, .conti .torna { color: var(--slide); }
-.sbagliati summary { color: var(--piu); font-weight: 600; }
-.conti .tenue { color: var(--tenue); font-size: 12px; margin-top: 4px; }
-.sotto-risposta button { font-size: 12.5px; padding: 2px 9px; color: var(--tenue); }
+.sotto-risposta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 12px 0 6px; font-size: 13px; animation: sfuma .4s; }
+.sotto-risposta button { font-size: 13px; padding: 3px 11px; color: var(--tenue); background: none; border-radius: 99px; transition: color .18s, background .18s, border-color .18s; }
+.sotto-risposta button:hover:enabled { color: var(--testo); }
+.sotto-risposta .salva { order: 1; display: inline-flex; align-items: center; gap: 6px; margin-left: auto; border-color: transparent; opacity: 1; }
+.sotto-risposta .salva:hover:enabled { background: #2b2b2b; }
+.salva::before { --segno: var(--segnalibro); width: 16px; height: 16px; transition: transform .35s cubic-bezier(.3, 1.6, .5, 1); }
+.sotto-risposta .salva:disabled { color: var(--slide); }
+.salva:disabled::before { --segno: var(--segnalibro-pieno); transform: scale(1.12); }
+.conti { order: -1; }
+.conti[open] { order: 2; flex: 1 0 100%; }
+.conti summary { display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px; cursor: pointer; color: var(--slide); background: rgb(127 202 160 / .1); border-radius: 99px; }
+.conti summary::after { --segno: var(--freccia); width: 13px; height: 13px; transform: rotate(90deg); transition: transform .2s; }
+.conti[open] summary::after { transform: rotate(-90deg); }
+.sbagliati summary { color: var(--piu); background: rgb(238 145 126 / .13); font-weight: 600; }
+.elenco { margin-top: 6px; padding: 9px 13px; background: var(--piano); border-radius: 11px; animation: entra .25s var(--dolce); }
+.elenco p { margin: 0 0 4px; }
+.elenco .torna { color: var(--slide); }
+.elenco .no { color: var(--piu); }
+.elenco .tenue { color: var(--tenue); font-size: 12px; }
+/* Segni disegnati con il colore del testo. */
+.salva::before, .conti summary::after, h2::before { content: ""; flex: none; background: currentColor; mask: var(--segno) center / contain no-repeat; print-color-adjust: exact; }
 #albero { position: fixed; inset: auto 12px auto 12px; transform-origin: 82% 0; width: auto; max-width: 560px; margin: 0; padding: 8px; overflow-y: auto; color: var(--testo);
   background: var(--piano); border: 1px solid var(--bordo); border-radius: 10px; box-shadow: 0 10px 30px rgb(0 0 0 / .5); }
 #albero summary { padding: 5px 8px; border-radius: 6px; cursor: pointer; font-weight: 600; overflow-wrap: anywhere; }
@@ -66,10 +84,19 @@ main { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 16px 20px; user-se
 .domanda { margin: 18px 0 10px auto; padding: 7px 13px; background: var(--mio); border-radius: 14px 14px 4px 14px; width: fit-content; max-width: 85%; }
 p { margin: 0 0 8px; overflow-wrap: anywhere; }
 .domanda p, #prova p { margin: 0; }
-h2 { font-size: 12.5px; letter-spacing: .06em; margin: 16px 0 6px; padding-left: 9px; border-left: 3px solid; }
-h2.slide { color: var(--slide); }
-h2.corso { color: var(--corso); }
-h2.piu { color: var(--piu); }
+h2 { display: flex; align-items: center; gap: 8px; font-size: 15px; margin: 22px 0 5px; }
+h2::before { width: 17px; height: 17px; }
+h2.slide { color: var(--slide); --segno: var(--schermo); }
+h2.corso { color: var(--corso); --segno: var(--libro); }
+h2.piu { color: var(--piu); --segno: var(--croce); }
+.risposta h2 ~ :not(h2) { margin-left: 25px; }
+.nuova { animation: sfuma .4s both; animation-delay: var(--da); }
+@keyframes sfuma { from { opacity: 0; } }
+.punti { display: flex; gap: 5px; padding: 8px 0; }
+.punti i { width: 7px; height: 7px; border-radius: 9px; background: var(--accento); animation: punti 1.1s infinite; }
+.punti i:nth-child(2) { animation-delay: .15s; }
+.punti i:nth-child(3) { animation-delay: .3s; }
+@keyframes punti { 0%, 60%, 100% { opacity: .3; } 30% { opacity: 1; transform: translateY(-4px); } }
 h3 { font-size: 15px; margin: 14px 0 6px; }
 .voce { display: flex; gap: 8px; }
 .voce > :last-child { min-width: 0; }
@@ -84,7 +111,9 @@ h3 { font-size: 15px; margin: 14px 0 6px; }
 pre, code { font-family: Consolas, monospace; font-size: 13.5px; background: var(--piano); border-radius: 5px; }
 pre { padding: 10px; overflow-x: auto; }
 code { padding: 1px 5px; }
-.rimando { font-size: 12.5px; line-height: 1.3; padding: 1px 7px; margin: 0 2px; color: var(--corso); white-space: normal; text-align: left; }
+.rimando { font-size: 12.5px; line-height: 1.3; padding: 1px 8px; margin: 0 2px; color: var(--corso); white-space: normal; text-align: left;
+  background: rgb(139 179 238 / .11); border: 0; border-radius: 99px; }
+.rimando:hover { background: rgb(139 179 238 / .24); }
 .rimando small { color: var(--tenue); }
 .inventata { color: var(--tenue); text-decoration: line-through; }
 dialog { width: calc(100vw - 20px); max-width: 1100px; max-height: calc(100vh - 20px); padding: 10px; color: var(--testo);
@@ -98,8 +127,10 @@ dialog::backdrop { background: rgb(0 0 0 / .65); }
 .principale { border-color: var(--accento); }
 .scelta { display: flex; gap: 8px; position: sticky; bottom: -10px; padding: 10px 0; background: var(--fondo); }
 .scelta button { flex: 1; }
-#si, .sotto-risposta .scelto.si { border-color: var(--slide); color: var(--slide); }
-#no, .sotto-risposta .scelto.no { border-color: var(--piu); color: var(--piu); }
+#si { border-color: var(--slide); color: var(--slide); }
+#no { border-color: var(--piu); color: var(--piu); }
+.sotto-risposta .scelto.si { border-color: var(--slide); color: var(--slide); background: rgb(127 202 160 / .13); }
+.sotto-risposta .scelto.no { border-color: var(--piu); color: var(--piu); background: rgb(238 145 126 / .13); }
 a { color: var(--corso); }
 hr { border: 0; border-top: 1px solid var(--bordo); margin: 26px 0; }
 .appunti { display: block; height: auto; }

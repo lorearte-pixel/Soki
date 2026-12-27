@@ -41,7 +41,7 @@ function fumetto(t, ritaglio) {
   return d;
 }
 
-function segna(b) { b.textContent = "Negli appunti ✓"; b.disabled = true; }
+function segna(b) { b.textContent = "Negli appunti"; b.disabled = true; }
 
 // I conti rifatti da un programma di matematica. Con null il controllo è in corso.
 function mostraConti(id, conti) {
@@ -54,18 +54,19 @@ function mostraConti(id, conti) {
   const d = nodo("details", no ? "conti sbagliati" : "conti giusti");
   d.append(nodo("summary", "", no ? (no === 1 ? "⚠ Un conto non torna" : `⚠ ${no} conti non tornano`)
     : n === 1 ? "✓ Un conto rifatto: torna" : `✓ ${n} conti rifatti: tornano`));
+  const elenco = d.appendChild(nodo("div", "elenco"));
   for (const c of [...conti].sort((x, y) => x.torna - y.torna)) {
-    disegna(d.appendChild(nodo("div", c.torna ? "torna" : "")), c.torna ? `✓ ${c.cosa}: $${c.giusto}$`
+    disegna(elenco.appendChild(nodo("div", c.torna ? "torna" : "no")), c.torna ? `✓ ${c.cosa}: $${c.giusto}$`
       : `✗ ${c.cosa}: qui sopra c'è $${c.scritto}$, rifacendo il conto viene $${c.giusto}$`, false);
   }
-  d.append(nodo("div", "tenue", "Rifatti da un programma di matematica. Il ragionamento e i conti non elencati non sono controllati."));
+  elenco.append(nodo("div", "tenue", "Rifatti da un programma di matematica. Il ragionamento e i conti non elencati non sono controllati."));
   d.open = no > 0;
   b.after(d);
 }
 
 function barra(id, salvata, ripasso, giudizio) {
   if (!document.body.classList.contains("studio")) return;
-  const b = $("testo").appendChild(nodo("div", "sotto-risposta")).appendChild(nodo("button", "", "Salva negli appunti"));
+  const b = $("testo").appendChild(nodo("div", "sotto-risposta")).appendChild(nodo("button", "salva", "Salva negli appunti"));
   b.dataset.voce = id;
   b.onclick = () => api.salva(id);
   if (salvata) segna(b);
@@ -211,17 +212,19 @@ const azioni = {
     const d = fumetto(q.testo, q.ritaglio);
     if ($("campo").value.trim() === q.testo) { $("campo").value = ""; anteprimaFormula(); }
     risposta = $("testo").appendChild(nodo("div", "risposta"));
-    risposta.append(nodo("span", "attesa", "…"));
+    risposta.appendChild(nodo("div", "punti")).append(nodo("i"), nodo("i"), nodo("i"));
     testo = "";
+    arrivi = [];
+    mostrate = 0;
     d.scrollIntoView({ block: "start" });
   },
-  pezzo: (t) => { testo += t; disegna(risposta, testo, true); },
+  pezzo: (t) => { testo += t; disegna(risposta, testo, true); sfuma(risposta); },
   occupata: (v) => {
     occupata = v;
     document.body.classList.toggle("occupata", v);
     $("invio").setAttribute("aria-label", $("invio").title = v ? "Ferma" : "Chiedi");
     if (v) pronte(false);
-    if (!v && risposta) { if (testo) disegna(risposta, testo, false); else risposta.remove(); risposta = null; }
+    if (!v && risposta) { if (testo) { disegna(risposta, testo, false); sfuma(risposta); } else risposta.remove(); risposta = null; }
   },
   // Più PDF vanno bene per la stessa richiesta: si sceglie con un clic.
   scelte: (lista) => {
@@ -237,6 +240,35 @@ const azioni = {
   allega: (dati) => { allega(dati); $("campo").focus(); },
   fuoco: () => $("campo").focus(),
 };
+
+// Fa comparire in dissolvenza le lettere appena arrivate. A ogni pezzo la risposta si ridisegna da capo, quindi `arrivi` ricorda
+// da quale lettera comincia ogni pezzo recente e quando è arrivato: il ritardo negativo riprende la dissolvenza da dov'era.
+let arrivi = [], mostrate = 0;
+function sfuma(dove) {
+  const ora = performance.now(), parti = [];
+  let quante = 0;
+  const giro = document.createTreeWalker(dove, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, (n) => n.nodeType === 3 ? NodeFilter.FILTER_ACCEPT
+    : n.parentElement.closest(".formula") ? NodeFilter.FILTER_REJECT : n.matches(".formula") ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP);
+  while (giro.nextNode()) {  // una formula conta come una lettera
+    const lunga = giro.currentNode.nodeType === 3 ? giro.currentNode.data.length : 1;
+    parti.push([giro.currentNode, quante, lunga]);
+    quante += lunga;
+  }
+  if (quante > mostrate) arrivi.push({ da: mostrate, quando: ora });
+  mostrate = quante;
+  arrivi = arrivi.filter((a) => ora - a.quando < 400);
+  const quando = (lettera) => arrivi.findLast((a) => a.da <= lettera)?.quando;
+  const nuova = (n, q) => { n.classList.add("nuova"); n.style.setProperty("--da", `${q - ora}ms`); return n; };
+  for (const [n, inizio, lunga] of parti) {
+    if (!arrivi.length || inizio + lunga <= arrivi[0].da) continue;
+    if (n.nodeType !== 3) { if (quando(inizio)) nuova(n, quando(inizio)); continue; }
+    const tagli = [0, ...arrivi.map((a) => a.da - inizio).filter((t) => t > 0 && t < lunga), lunga];
+    n.replaceWith(...tagli.slice(0, -1).map((t, i) => {
+      const pezzo = n.data.slice(t, tagli[i + 1]), q = quando(inizio + t);
+      return q ? nuova(nodo("span", "", pezzo), q) : pezzo;
+    }));
+  }
+}
 
 // Chiamata dal programma con una lista di [nome, dato].
 function ricevi(eventi) {

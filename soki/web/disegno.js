@@ -58,7 +58,7 @@ function disegna(dove, t, inArrivo) {
           if (!riga && /^-{3,}\s*$/.test(r)) { dove.append(nodo("hr")); return; }
           const titolo = TITOLI[r.replace(/[*#:]/g, "").trim().toUpperCase()];
           const elenco = !riga && r.match(/^\s*(?:[-*•]|(\d+)[.)])\s+(.*)$/s);
-          if (titolo && !riga) { dove.append(nodo("h2", titolo, r.replace(/[*#:]/g, "").trim())); return; }
+          if (titolo && !riga) { const t = r.replace(/[*#:]/g, "").trim(); dove.appendChild(nodo("h2", titolo)).append(nodo("span", "", t[0].toUpperCase() + t.slice(1).toLowerCase())); return; }
           if (!riga && /^#{1,6}\s/.test(r)) { riga = dove.appendChild(nodo("h3", "liv" + r.match(/^#+/)[0].length)); parole(riga, r.replace(/^#+\s*/, "")); return; }
           if (elenco) {
             riga = dove.appendChild(nodo("p", "voce"));
