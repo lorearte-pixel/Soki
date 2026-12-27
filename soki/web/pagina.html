@@ -28,19 +28,27 @@
 <img id="anteprima" alt="Zona catturata" hidden>
 <div id="altrove" hidden><span id="dove"></span><button id="mostra">Mostra</button></div>
 <main id="testo" aria-live="polite"></main>
+<div id="benvenuto"><img src="icona.png" alt=""><h1></h1><p></p></div>
 <dialog id="lettore">
-  <div class="barra"><span id="titolo"></span><button id="prima" aria-label="Pagina precedente">‹</button><button id="dopo" aria-label="Pagina successiva">›</button><button id="chiudi">Chiudi</button></div>
-  <img id="foglio" alt="Pagina del corso">
+  <div class="barra"><span id="titolo"></span><button id="prima" class="icona" aria-label="Pagina precedente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><button id="dopo" class="icona" aria-label="Pagina successiva"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button><button id="chiudi" class="icona" aria-label="Chiudi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div id="cornice"><img id="foglio" alt="Pagina del corso"></div>
 </dialog>
 <dialog id="scheda">
-  <div class="barra"><span id="quale"></span><button id="scarta" title="Non proporla più">Togli</button><button id="basta">Chiudi</button></div>
-  <div id="chiesta"></div>
-  <button id="scopri" class="principale">Mostra la risposta</button>
-  <div id="retro" hidden>
-    <h3>La tua risposta di allora</h3><div id="tua"></div>
-    <h3>Il commento</h3><div id="commento"></div>
-    <img id="slide" alt="La slide della domanda" hidden>
-    <div class="scelta"><button id="no">Da rivedere</button><button id="si">La sapevo</button></div>
+  <div class="barra"><div id="tacche" aria-hidden="true"></div><span id="quale"></span><button id="scarta" title="Non proporla più">Togli</button><button id="basta" class="icona" aria-label="Chiudi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div id="carta">
+    <section id="fronte">
+      <div class="scorre"><div id="chiesta"></div></div>
+      <button id="scopri">Mostra la risposta</button>
+    </section>
+    <section id="retro" inert>
+      <div class="scorre">
+        <h3>La domanda</h3><div id="richiesta"></div>
+        <h3>La tua risposta di allora</h3><div id="tua"></div>
+        <h3>Il commento</h3><div id="commento"></div>
+        <img id="slide" alt="La slide della domanda" hidden>
+      </div>
+      <div class="scelta"><button id="no">Da rivedere</button><button id="si">La sapevo</button></div>
+    </section>
   </div>
 </dialog>
 <footer>

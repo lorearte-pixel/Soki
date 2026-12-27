@@ -20,17 +20,25 @@ function rimando(r) {
   if (r.documento) b.append(nodo("small", "", " " + breve(fonti.documenti[r.documento])));
   b.title = `Mostra la pagina\n${fonti.documenti[r.documento]}`;
   const nome = fonti.documenti[r.documento];
-  b.onclick = () => mostra(nome, r.numero);
+  b.onclick = () => mostra(nome, r.numero, b);
   return b;
 }
 
-async function mostra(nome, numero) {
+// La pagina si ingrandisce dal rimando premuto; con le frecce scorre nel loro verso.
+async function mostra(nome, numero, da, verso) {
   const p = await api.pagina(nome, numero);
   if (!p) { if (!mostrata || !$("lettore").open) $("stato").textContent = `Non trovo più ${nome}, p. ${numero}.`; return; }
   mostrata = [nome, numero];
-  $("foglio").src = p.immagine;
+  const foglio = $("foglio"), l = $("lettore");
+  await new Promise((fatto) => { foglio.onload = foglio.onerror = fatto; foglio.src = p.immagine; });  // così la finestra ha già la sua misura
   $("titolo").textContent = p.titolo;
-  if (!$("lettore").open) $("lettore").showModal();
+  foglio.className = "";
+  if (verso) { void foglio.offsetWidth; foglio.className = verso > 0 ? "avanti" : "indietro"; }
+  if (l.open) return;
+  l.showModal();
+  if (!da) return;
+  const r = da.getBoundingClientRect();
+  l.style.transformOrigin = `${r.left + r.width / 2 - l.offsetLeft}px ${r.top + r.height / 2 - l.offsetTop}px`;
 }
 
 // La domanda dell'utente, a destra, con l'eventuale ritaglio.
@@ -86,7 +94,7 @@ function segnaGiudizio(id, giudizio) {
 }
 
 // Il ripasso: una scheda per volta. Prima solo la domanda, poi la risposta con la slide.
-let schede = [], fatte = 0;
+let schede = [], fatte = 0, cambio = false;
 
 // I rimandi di una scheda valgono per i suoi PDF, non per quelli della conversazione aperta.
 function disegnaScheda(dove, t, s) {
@@ -104,32 +112,50 @@ async function apriRipasso() {
   mostraScheda();
 }
 
+function gira(su) {
+  $("carta").classList.toggle("girata", su);
+  $("fronte").inert = su;
+  $("retro").inert = !su;
+}
+
 function mostraScheda() {
-  const s = schede[fatte];
-  $("retro").hidden = true;
-  $("scopri").hidden = $("scarta").hidden = !s;
-  $("quale").textContent = s ? `Ripasso · ${fatte + 1} di ${schede.length}` + (s.file ? ` · ${s.file}, p. ${s.pagina}` : "") : "Ripasso";
-  if (!s) { $("chiesta").textContent = "Finito per oggi."; $("basta").focus(); return; }
-  disegnaScheda("chiesta", s.domanda, s);
-  $("scheda").scrollTop = 0;
+  const s = schede[fatte], carta = $("carta");
+  carta.classList.add("ferma");  // la scheda nuova arriva già dalla parte della domanda
+  gira(false);
+  void carta.offsetWidth;
+  carta.classList.remove("ferma");
+  $("tacche").replaceChildren(...schede.map((_, i) => nodo("i", i < fatte ? "fatta" : "")));
+  $("scarta").hidden = !s;
+  $("scopri").textContent = s ? "Mostra la risposta" : "Chiudi";
+  $("quale").textContent = s ? `${fatte + 1} di ${schede.length}` + (s.file ? ` · ${s.file}, p. ${s.pagina}` : "") : "";
+  if (s) disegnaScheda("chiesta", s.domanda, s); else $("chiesta").textContent = "Finito per oggi.";
   $("scopri").focus();
 }
 
 async function scopri() {
   const s = schede[fatte];
-  $("scopri").hidden = true;
+  if (!s) { $("scheda").close(); return; }
+  disegnaScheda("richiesta", s.domanda, s);
   disegnaScheda("tua", s.tua, s);
   disegnaScheda("commento", s.commento, s);
   $("slide").hidden = true;
-  $("retro").hidden = false;
+  document.querySelector("#retro .scorre").scrollTop = 0;
+  gira(true);
   const foto = await api.slide_ripasso(s.id);
   if (foto && s === schede[fatte]) { $("slide").src = foto; $("slide").hidden = false; }
 }
 
 async function rispostaScheda(sapevo) {
-  const s = schede[fatte];
-  fatte += 1;
-  mostraScheda();
+  const s = schede[fatte], d = $("scheda");
+  if (!s || cambio) return;
+  cambio = true;
+  d.className = sapevo ? "sapevo" : "rivedo";  // esce di lato, poi arriva la prossima
+  setTimeout(() => {
+    fatte += 1;
+    mostraScheda();
+    d.className = "arriva";
+    cambio = false;
+  }, 260);
   const giorni = await api.esito_ripasso(s.id, sapevo);
   $("stato").textContent = sapevo === null ? "Tolta dal ripasso." : giorni === null ? "Imparata: non la ripropongo più."
     : giorni === 1 ? "Te la ripropongo da domani." : `Te la ripropongo tra ${giorni} giorni.`;
@@ -179,11 +205,12 @@ async function apriAlbero() {
 const azioni = {
   stato: (t) => { $("stato").textContent = t; },
   guardo: (g) => {
-    $("guardo").firstChild.textContent = g.titolo;
+    $("guardo").firstChild.textContent = g.titolo || "Nessuna slide";
     $("guardo").lastChild.textContent = g.sotto;
-    $("guardo").title = `${g.titolo}\n${g.sotto}`;
+    $("guardo").title = `${g.titolo}\n${g.sotto}`.trim();
+    if (g.titolo) $("benvenuto").lastChild.replaceChildren("Sto guardando ", nodo("b", "", g.titolo), nodo("br"), g.sotto);
   },
-  pulisci: () => { $("testo").replaceChildren(); $("altrove").hidden = true; },
+  pulisci: () => { $("testo").replaceChildren(); $("altrove").hidden = true; pronte(false); },
   riprendi: (voci) => {
     const adesso = fonti;
     for (const v of voci) {
@@ -196,6 +223,7 @@ const azioni = {
     fonti = adesso;
     $("ricomincia").hidden = !voci.length;
     $("testo").scrollTop = $("testo").scrollHeight;
+    pronte(false);
   },
   voce: (v) => { barra(v.id, false, v.ripasso); $("ricomincia").hidden = false; },
   giudicata: (g) => segnaGiudizio(g.id, g.giudizio),
@@ -310,7 +338,7 @@ let attesaPronte = 0;
 function pronte(su, ritardo = 0) {
   clearTimeout(attesaPronte);
   if (ritardo) { attesaPronte = setTimeout(pronte, ritardo, su); return; }
-  su = su && !occupata;
+  su = (su || !$("testo").childElementCount && !$("campo").value.trim()) && !occupata;  // senza conversazione restano in vista
   $("pronte").classList.toggle("su", su);
   $("pronte").inert = !su;
 }
@@ -332,6 +360,7 @@ function preparaPronte() {
     pronte(false);
     campo.focus();
   });
+  pronte(false);
 }
 
 // Il pezzo di slide scelto resta sopra la barra finché la domanda parte o lo si toglie. Senza dati, lo toglie.
@@ -377,11 +406,14 @@ window.addEventListener("pywebviewready", async () => {
   pezzo = c.pezzo;
   $("togli").onclick = () => { allega(null); $("campo").focus(); };
   preparaPronte();
+  const ora = new Date().getHours();
+  $("benvenuto").children[1].textContent = ora < 5 || ora > 17 ? "Buonasera" : ora < 13 ? "Buongiorno" : "Buon pomeriggio";
+  $("benvenuto").lastChild.textContent = c.tipo === "cattura" ? "Cattura una zona dello schermo e chiedimi che cosa vuoi sapere." : "Apri una slide in Chrome e chiedi.";
   $("spegni").hidden = !c.spegnibile;
   if (c.tipo === "cattura") {  // qui catturare è l'azione principale: sta fuori dal menu
     $("altro").before($("cattura"));
     $("altro").hidden = !c.spegnibile;
-    azioni.guardo({ titolo: "Soki", sotto: "Cattura" });
+    $("guardo").lastChild.textContent = "Cattura";
   }
   $("menu").onclick = (e) => { if (e.target.closest("button") !== $("ricomincia")) $("menu").hidePopover(); };
   $("cattura").onclick = () => api.cattura();
@@ -408,8 +440,8 @@ window.addEventListener("pywebviewready", async () => {
   $("invio").onclick = invia;
   $("campo").oninput = anteprimaFormula;
   $("campo").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (!occupata) invia(); } };
-  $("prima").onclick = () => mostra(mostrata[0], mostrata[1] - 1);
-  $("dopo").onclick = () => mostra(mostrata[0], mostrata[1] + 1);
+  $("prima").onclick = () => mostra(mostrata[0], mostrata[1] - 1, null, -1);
+  $("dopo").onclick = () => mostra(mostrata[0], mostrata[1] + 1, null, 1);
   $("chiudi").onclick = () => $("lettore").close();
   $("lettore").onclick = (e) => { if (e.target === $("lettore")) $("lettore").close(); };
   $("lettore").onkeydown = (e) => { if (e.key === "ArrowLeft") $("prima").click(); if (e.key === "ArrowRight") $("dopo").click(); };

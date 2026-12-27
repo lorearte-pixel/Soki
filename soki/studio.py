@@ -134,7 +134,7 @@ class Studio:
             self.invia("stato", motivo)
             return None
         self.pagina_ora = None
-        self._mostra_titolo("Nessuna slide", f"Cerco in {self.archivio.cartella.name}")
+        self._mostra_titolo("", f"Cerco in {self.archivio.cartella.name}")
         if self.vista != "archivio":
             self.vista = "archivio"
             dialogo.nuova_immagine(None, "senza slide")
