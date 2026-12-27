@@ -15,7 +15,7 @@ body.cattura #appunti, body.cattura #cartella, body.cattura #ricomincia { displa
   background: var(--piano); border-bottom: 1px solid var(--bordo); }
 #altrove button { padding: 3px 10px; }
 #pronte .principale { border-color: var(--accento); }
-.domanda img { display: block; max-width: 100%; max-height: 220px; margin: 6px 0 4px; border-radius: 6px; }
+.domanda img { display: block; max-width: 100%; max-height: 220px; margin: 4px 0 7px; border-radius: 6px; }
 .sotto-risposta { margin: 2px 0 6px; }
 .sotto-risposta button { font-size: 12.5px; padding: 2px 9px; color: var(--tenue); }
 button { font: inherit; font-size: 14px; color: var(--testo); background: var(--piano); border: 1px solid var(--bordo);

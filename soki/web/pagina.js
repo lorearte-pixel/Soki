@@ -37,7 +37,7 @@ async function mostra(nome, numero) {
 function fumetto(t, ritaglio) {
   const d = $("testo").appendChild(nodo("div", "domanda"));
   disegna(d, t, false);
-  if (ritaglio) { const i = nodo("img"); i.src = ritaglio; i.alt = "Pezzo di slide"; d.append(i); }
+  if (ritaglio) { const i = nodo("img"); i.src = ritaglio; i.alt = "Pezzo di slide"; d.prepend(i); }
   return d;
 }
 
