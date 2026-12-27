@@ -54,6 +54,7 @@
 <footer>
   <div id="pronte" role="group" aria-label="Domande pronte" inert></div>
   <div id="riquadro">
+    <div id="cita" hidden><span></span><button id="lascia" title="Togli la citazione (Esc)" aria-label="Togli la citazione">✕</button></div>
     <div id="prova" hidden></div>
     <div id="allegato" hidden><img alt="Pezzo di slide allegato"><button id="togli" title="Togli il pezzo (Esc)" aria-label="Togli il pezzo">✕</button></div>
     <label id="pensaci" title="Pensaci di più"><input type="checkbox" id="meglio" aria-label="Pensaci di più"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0c-.7.7-1 1.3-1 2H9c0-.7-.3-1.3-1-2z"/></svg></label>
@@ -62,6 +63,10 @@
   </div>
   <div id="stato" role="status"></div>
 </footer>
-<script src="katex/katex.min.js"></script><script src="formule.js"></script><script src="disegno.js"></script><script src="pagina.js"></script>
+<div id="barretta" role="toolbar" aria-label="Pezzo evidenziato" inert>
+  <button id="rispiega"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5M4.5 10a8 8 0 1 1-.3 4"/></svg>Rispiega</button>
+  <button id="rispondi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5l-6 6 6 6M4 11h10a6 6 0 0 1 6 6v2"/></svg>Rispondi</button>
+</div>
+<script src="katex/katex.min.js"></script><script src="formule.js"></script><script src="disegno.js"></script><script src="evidenzia.js"></script><script src="pagina.js"></script>
 </body>
 </html>

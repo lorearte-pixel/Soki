@@ -15,7 +15,7 @@ from unittest.mock import Mock, patch
 from soki import apri, config, conti, memoria, ripasso
 from soki.app import App, Ponte
 from soki.corso import Archivio, materiale, parole, percorso, pulisci
-from soki.dialogo import COPIA, Dialogo, contenuto, immagine_url
+from soki.dialogo import COPIA, RISPIEGA, Dialogo, contenuto, immagine_url
 from soki.motore import Motore, Occupato, accorcia, corpo, limite, pezzi, separa
 from soki.studio import Studio, altra_slide
 from soki.server import Server
@@ -243,8 +243,13 @@ class Soki(unittest.TestCase):
         self.assertEqual([r for _, r in visti], ["veloce", "a_fondo"])
         self.assertEqual(visti[0][0][2]["content"], "Trascrivi")
         self.assertEqual(visti[1][0][:3], visti[0][0])
-        self.assertIn(("domanda", {"testo": COPIA, "ritaglio": None}), eventi)
+        self.assertIn(("domanda", {"testo": COPIA, "ritaglio": None, "citazione": ""}), eventi)
         self.assertEqual([(v["domanda"], v["risposta"]) for v in d.voci], [(COPIA, "risposta"), ("e poi?", "risposta")])
+        chiedi(RISPIEGA, False, False, None, "un pezzo $x$")
+        ultima = visti[-1][0][-1]["content"]
+        self.assertIn("un pezzo $x$", ultima)
+        self.assertNotIn(RISPIEGA, ultima)
+        self.assertEqual(d.voci[-1]["citazione"], "un pezzo $x$")
         # riprendendo da ciò che era salvato, il modello riceve la stessa conversazione
         prima = d.messaggi
         d.nuova_immagine(b"x", voci=d.voci)
@@ -428,6 +433,13 @@ class Soki(unittest.TestCase):
             aperta = (file, 2)  # si torna indietro: la conversazione riprende da ciò che era salvato
             chiedi("ancora")
             self.assertEqual(len(visti[-1]), 7)
+            aperta = studio.davanti = (file, 4)  # si cita una risposta di p. 2 mentre davanti c'è p. 4: vale p. 2
+            d.riprende = lambda q: studio.continua(d, q)
+            self.assertTrue(d.chiedi("perché?", citazione="risposta"))
+            fine = time.time() + 5
+            while d.occupata and time.time() < fine:
+                time.sleep(0.01)
+            self.assertEqual((len(visti[-1]), studio.pagina_ora["numero"], d.voci[-1]["citazione"]), (9, 2, "risposta"))
             studio.davanti = None
             self.assertIsNone(studio.anticipo(d))
 
@@ -610,9 +622,9 @@ class Soki(unittest.TestCase):
             app.pannello.invia.assert_any_call("allega", foto)
             ponte = Ponte(app, app.pannello)
             ponte.chiedi("perché?", False, True, True)
-            app.pannello.dialogo.chiedi.assert_called_with("perché?", False, True, foto)
+            app.pannello.dialogo.chiedi.assert_called_with("perché?", False, True, foto, "")
             ponte.chiedi("e poi?", False, False)
-            app.pannello.dialogo.chiedi.assert_called_with("e poi?", False, False, None)
+            app.pannello.dialogo.chiedi.assert_called_with("e poi?", False, False, None, "")
             App.ritaglia(app, "già scritta", True)
             app.pannello.dialogo.chiedi.assert_called_with("già scritta", False, True, foto)
 

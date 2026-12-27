@@ -83,6 +83,8 @@ def salva_appunto(corso, voce, titolo, origine=None, file=None):
     righe = [f"## {titolo}", ""]
     data = time.strftime("%d/%m/%Y")
     righe += [f"[{origine[0].name}, p. {origine[1]}]({indirizzo(*origine)}) · {data}" if origine else data, "", f"**{voce['domanda']}**", ""]
+    if voce.get("citazione"):
+        righe += ["Sul pezzo: " + collega(" ".join(voce["citazione"].split()), voce["fonti"], file or {}), ""]
     if voce.get("ritaglio"):
         immagini = APPUNTI / "immagini"
         immagini.mkdir(exist_ok=True)

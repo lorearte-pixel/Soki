@@ -19,15 +19,29 @@ def contenuto(testo, *immagini):
     return [*({"type": "image_url", "image_url": {"url": i}} for i in immagini), {"type": "text", "text": testo}] if immagini else testo
 
 
+RISPIEGA = "Rispiegami questo pezzo"
+
+
+def citando(domanda, citazione):
+    """La domanda per il modello quando lo studente ha evidenziato un pezzo di una risposta."""
+    if not citazione:
+        return domanda
+    if domanda == RISPIEGA:
+        domanda = "Rispiegamelo in un altro modo, con parole più semplici, come a chi lo vede per la prima volta."
+    return (f"Ho evidenziato questo pezzo di una tua risposta:\n<pezzo>\n{citazione}\n</pezzo>\n\n{domanda}\n\n"
+            "Rispondi solo su quel pezzo, in poche righe e senza i titoli delle parti. Non ripetere il resto della risposta. Se quel pezzo era sbagliato, dillo.")
+
+
 class Dialogo:
     """`invia(nome, dato)` manda gli eventi alla pagina. `prepara(domanda)` precede ogni domanda: restituisce il materiale
     da aggiungere, anche vuoto, oppure None se non c'è niente da guardare. Per i pulsanti la domanda è vuota.
     `concluso(voce, voci)` riceve ogni domanda con la sua risposta: serve a chi le vuole conservare.
     `contati(id, conti)`, se c'è, riceve i conti rifatti di una risposta: si rifanno dopo, senza far aspettare.
+    `riprende(domanda)`, se c'è, prende il posto di `prepara` quando si cita una risposta: la conversazione resta quella.
     `apre(domanda, ferma)`, se c'è, riceve le richieste di aprire un PDF. Restituisce False se era invece una domanda qualsiasi."""
 
-    def __init__(self, motore, invia, sistema, pronte, prepara, copia, concluso=lambda voce, voci: None, contati=None, apre=None):
-        self.contati, self.apre, self.verifica = contati, apre, threading.Event()
+    def __init__(self, motore, invia, sistema, pronte, prepara, copia, concluso=lambda voce, voci: None, contati=None, apre=None, riprende=None):
+        self.contati, self.apre, self.riprende, self.verifica = contati, apre, riprende or prepara, threading.Event()
         self.motore, self.invia, self.sistema, self.pronte = motore, invia, sistema, dict(pronte)
         self.prepara, self.copia, self.concluso, self.voci = prepara, copia, concluso, []
         self.messaggi, self.immagine, self.occupata, self.ferma = [], None, False, threading.Event()
@@ -38,7 +52,7 @@ class Dialogo:
         può leggerlo in anticipo, e quando arriva la domanda resta da leggere solo quella."""
         messaggi = [{"role": "user", "content": contenuto(testo, immagine)}, {"role": "assistant", "content": "La vedo."}] if immagine else []
         for v in voci:
-            messaggi += [{"role": "user", "content": contenuto(self.pronte.get(v["domanda"], v["domanda"]), v.get("ritaglio"))},
+            messaggi += [{"role": "user", "content": contenuto(citando(self.pronte.get(v["domanda"], v["domanda"]), v.get("citazione")), v.get("ritaglio"))},
                          {"role": "assistant", "content": v["risposta"]}]
         return messaggi
 
@@ -49,31 +63,32 @@ class Dialogo:
         self.messaggi = self.conversazione(self.immagine, testo, self.voci)
         self.invia("pulisci" if nota is None else "nota", nota)
 
-    def chiedi(self, domanda, pulsante=False, meglio=False, ritaglio=None, apribile=True):
+    def chiedi(self, domanda, pulsante=False, meglio=False, ritaglio=None, citazione="", apribile=True):
         """True se la domanda è partita. Con `pulsante` la domanda è il nome di una di quelle pronte.
-        Senza `apribile` si risponde anche se sembra una richiesta di aprire un PDF."""
+        `citazione` è il pezzo di una risposta a cui si riferisce. Senza `apribile` si risponde anche se sembra una richiesta di aprire un PDF."""
         with self.blocco:
             domanda = domanda.strip()
             if self.occupata or not domanda:
                 return False
-            if self.apre and apribile and not pulsante and not ritaglio and apri.possibile(domanda):
+            if self.apre and apribile and not pulsante and not ritaglio and not citazione and apri.possibile(domanda):
                 self.occupata, self.ferma = True, threading.Event()
                 self.verifica.set()
                 threading.Thread(target=self._apri, args=(domanda, meglio, self.ferma), daemon=True).start()
                 return True
-            materiale = self.prepara("" if pulsante else domanda)
+            materiale = (self.riprende if citazione else self.prepara)("" if pulsante else domanda)
             if materiale is None:
                 return False
-            testo = (materiale + "\n\nDOMANDA\n" if materiale else "") + (self.pronte[domanda] if pulsante else domanda)
+            testo = (materiale + "\n\nDOMANDA\n" if materiale else "") + citando(self.pronte[domanda] if pulsante else domanda, citazione)
             nuovo = contenuto(testo, ritaglio)
+            voce = {"id": f"{time.time_ns():x}", "domanda": domanda, "ritaglio": ritaglio, **({"citazione": citazione} if citazione else {})}
             self.occupata, self.ferma = True, threading.Event()
             self.verifica.set()  # una domanda nuova ha la precedenza sul controllo dei conti di prima
             self.verifica = threading.Event()
         self.invia("occupata", True)
-        self.invia("domanda", {"testo": domanda, "ritaglio": ritaglio})
+        self.invia("domanda", {"testo": domanda, "ritaglio": ritaglio, "citazione": citazione})
         threading.Thread(target=self._rispondi, daemon=True, args=(
             [*self.messaggi, {"role": "user", "content": nuovo}], "a_fondo" if meglio else "veloce", self.ferma,
-            pulsante and domanda == COPIA, {"id": f"{time.time_ns():x}", "domanda": domanda, "ritaglio": ritaglio}, self.verifica)).start()
+            pulsante and domanda == COPIA, voce, self.verifica)).start()
         return True
 
     def _apri(self, domanda, meglio, ferma):

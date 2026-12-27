@@ -15,8 +15,9 @@ function nodo(nome, classe, contenuto) {
 function formula(valore, blocco) {
   const n = nodo(blocco ? "div" : "span", blocco ? "formula blocco" : "formula");
   katex.render(valore, n, { displayMode: blocco, throwOnError: false, strict: "ignore", trust: false, errorColor: "#ee917e" });
+  n.dataset.testo = blocco ? `$$${valore}$$` : `$${valore}$`;
   n.title = "Clic per copiare il LaTeX";
-  n.onclick = () => ganci.copia(valore);
+  n.onclick = () => { if (getSelection().isCollapsed) ganci.copia(valore); };  // non mentre si seleziona
   return n;
 }
 

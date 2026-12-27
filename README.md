@@ -36,6 +36,12 @@ tua risposta può sbagliare.
 Quando ti fermi un paio di secondi su una pagina di un PDF, Soki la fa già leggere al modello, insieme alle pagine vicine: se poi
 chiedi, la risposta comincia prima. Succede solo con llama.cpp acceso da Soki e finché il modello è libero.
 
+### Chiedere di un pezzo della risposta
+
+Evidenzia con il mouse un pezzo di una risposta: "Rispiega" te lo rispiega subito con parole più semplici, "Rispondi" lo cita nella tua
+prossima domanda. La risposta riguarda solo quel pezzo e la slide di quella conversazione, anche se intanto hai cambiato pagina. Nella
+domanda il pezzo citato resta in piccolo: premilo per tornare al punto.
+
 ### Controllo dei conti
 
 Dopo una risposta con dei calcoli, Soki li fa rifare a un programma di matematica ([SymPy](https://www.sympy.org)) e sotto scrive se

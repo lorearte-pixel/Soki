@@ -17,7 +17,7 @@ import webview
 
 from . import config, ripasso
 from .config import RADICE
-from .dialogo import COPIA, Dialogo, immagine_url
+from .dialogo import COPIA, RISPIEGA, Dialogo, immagine_url
 from .motore import SISTEMA, Motore
 from .studio import LARGO, SPAZIO, PEZZO, PRONTE as PRONTE_STUDIO, SISTEMA as SISTEMA_STUDIO, Studio
 from .windows import (TastiRapidi, accanto, area_di_lavoro, cattura, coordinate_vere, finestra_attiva, in_primo_piano, inizio_pagina,
@@ -55,14 +55,14 @@ class Ponte:
             spegnibile = not config.leggi().get("indirizzo")
         except config.ConfigErrata:  # il motivo si dice alla prima domanda
             spegnibile = True
-        return {"tipo": self._finestra.tipo, "pronte": list(self._finestra.dialogo.pronte), "pezzo": PEZZO, "spegnibile": spegnibile}
+        return {"tipo": self._finestra.tipo, "pronte": list(self._finestra.dialogo.pronte), "pezzo": PEZZO, "rispiega": RISPIEGA, "spegnibile": spegnibile}
 
     def pronta(self):
         self._finestra.caricata.set()
 
-    def chiedi(self, testo, pulsante, meglio, pezzo=False):
-        """Con `pezzo` la domanda riguarda l'ultimo pezzo di slide scelto, che la pagina mostra allegato."""
-        return self._finestra.dialogo.chiedi(str(testo), bool(pulsante), bool(meglio), self._app.pezzo if pezzo else None)
+    def chiedi(self, testo, pulsante, meglio, pezzo=False, citazione=""):
+        """Con `pezzo` la domanda riguarda l'ultimo pezzo di slide scelto, che la pagina mostra allegato; `citazione` è il pezzo di risposta evidenziato."""
+        return self._finestra.dialogo.chiedi(str(testo), bool(pulsante), bool(meglio), self._app.pezzo if pezzo else None, str(citazione)[:3000])
 
     def ferma(self):
         self._finestra.dialogo.ferma.set()
@@ -161,7 +161,7 @@ class App:
         self.ritaglio.dialogo = Dialogo(self.motore, self.ritaglio.invia, SISTEMA, PRONTE, self._pronta, negli_appunti)
         self.studio = Studio(self.pannello.invia)
         self.pannello.dialogo = Dialogo(self.motore, self.pannello.invia, SISTEMA_STUDIO, PRONTE_STUDIO,
-                                        lambda d: self.studio.guarda(self.pannello.dialogo, d), negli_appunti, self.studio.concluso, self.studio.contati, self._apre)
+                                        lambda d: self.studio.guarda(self.pannello.dialogo, d), negli_appunti, self.studio.concluso, self.studio.contati, self._apre, self._riprende)
         self.pannello.web.events.closed += self.esci
         self.ritaglio.web.events.closing += self._nascondi_cattura
 
@@ -215,6 +215,10 @@ class App:
             return self.studio.apre(self.motore, self.pannello.dialogo, domanda, ferma)
         finally:
             self.letta = None  # per scegliere, il modello ha messo da parte la slide: va riletta
+
+    def _riprende(self, domanda):
+        self.letta = None  # la slide davanti può essere un'altra: dopo la risposta va riletta
+        return self.studio.continua(self.pannello.dialogo, domanda)
 
     def avvisa(self, testo):
         """Alla finestra che sta aspettando una risposta; a tutte e due se nessuna aspetta."""

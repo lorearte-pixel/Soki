@@ -222,6 +222,24 @@ footer { position: relative; padding: 0 12px 8px; }
 #prova { padding: 2px 6px 6px; border-bottom: 1px dashed var(--bordo); max-height: 120px; overflow: auto; }
 @keyframes entra { from { opacity: 0; transform: translateY(8px) scale(.95); } }
 #allegato { position: relative; width: fit-content; max-width: calc(100% - 24px); }
+/* Il pezzo di risposta evidenziato: la barretta, la citazione nel campo e nella domanda. */
+#testo ::selection { background: rgb(224 186 102 / .38); }
+::highlight(cita) { background-color: rgb(224 186 102 / .24); }
+::highlight(lampo) { background-color: rgb(224 186 102 / .45); }
+#barretta { position: fixed; z-index: 4; display: flex; gap: 2px; padding: 4px; background: #2f2f2f; border: 1px solid #4a4a4a; border-radius: 99px; box-shadow: 0 8px 24px rgb(0 0 0 / .65);
+  opacity: 0; visibility: hidden; transform: translateY(7px) scale(.92); transition: transform .22s var(--dolce), opacity .14s, visibility .14s; }
+#barretta.su { opacity: 1; visibility: visible; transform: none; }
+#barretta button { display: inline-flex; align-items: center; gap: 7px; padding: 5px 13px; background: none; border: 0; border-radius: 99px; }
+#barretta button:hover { background: rgb(224 186 102 / .2); }
+#barretta svg { width: 16px; height: 16px; color: var(--accento); }
+#cita { grid-column: 1 / -1; display: flex; align-items: flex-start; gap: 10px; margin: 4px 4px 2px 8px; padding-left: 11px; border-left: 3px solid var(--accento); animation: entra .28s var(--dolce); }
+#cita > span, .citato { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.5; overflow-wrap: anywhere; }
+#cita > span { flex: 1; min-width: 0; font-size: 13.5px; color: var(--tenue); }
+#cita .formula, .citato .formula { pointer-events: none; }
+#lascia { width: 26px; height: 26px; padding: 0; font-size: 12px; color: var(--tenue); background: none; border: 0; border-radius: 99px; }
+#lascia:hover { color: var(--testo); background: #333; }
+.citato { width: 100%; margin: 2px 0 6px; padding: 0 0 0 9px; text-align: left; white-space: normal; font-size: 13px; color: #bdb6a5; background: none; border: 0; border-left: 2px solid var(--accento); border-radius: 0; }
+.citato:hover { color: var(--testo); }
 #allegato img { display: block; max-width: 100%; max-height: 110px; border-radius: 9px; }
 #togli { position: absolute; top: -6px; right: -9px; width: 24px; height: 24px; padding: 0; font-size: 11px; background: #434343; border: 0; border-radius: 99px; }
 #pensaci { display: grid; place-items: center; width: 34px; height: 34px; color: var(--tenue); border-radius: 99px; cursor: pointer; transition: background .18s, color .18s; }

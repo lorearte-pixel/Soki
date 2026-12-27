@@ -19,6 +19,7 @@ function rimando(r) {
   const b = nodo("button", "rimando", `p. ${r.numero}`);
   if (r.documento) b.append(nodo("small", "", " " + breve(fonti.documenti[r.documento])));
   b.title = `Mostra la pagina\n${fonti.documenti[r.documento]}`;
+  b.dataset.testo = `[${r.sigla}]`;
   const nome = fonti.documenti[r.documento];
   b.onclick = () => mostra(nome, r.numero, b);
   return b;
@@ -41,11 +42,12 @@ async function mostra(nome, numero, da, verso) {
   l.style.transformOrigin = `${r.left + r.width / 2 - l.offsetLeft}px ${r.top + r.height / 2 - l.offsetTop}px`;
 }
 
-// La domanda dell'utente, a destra, con l'eventuale ritaglio.
-function fumetto(t, ritaglio) {
+// La domanda dell'utente, a destra, con l'eventuale ritaglio e il pezzo di risposta citato.
+function fumetto(t, ritaglio, citazione) {
   const d = $("testo").appendChild(nodo("div", "domanda"));
   disegna(d, t, false);
   if (ritaglio) { const i = nodo("img"); i.src = ritaglio; i.alt = "Pezzo di slide"; d.prepend(i); }
+  if (citazione) citato(d, citazione);
   return d;
 }
 
@@ -210,11 +212,11 @@ const azioni = {
     $("guardo").title = `${g.titolo}\n${g.sotto}`.trim();
     if (g.titolo) $("benvenuto").lastChild.replaceChildren("Sto guardando ", nodo("b", "", g.titolo), nodo("br"), g.sotto);
   },
-  pulisci: () => { $("testo").replaceChildren(); $("altrove").hidden = true; pronte(false); },
+  pulisci: () => { $("testo").replaceChildren(); $("altrove").hidden = true; citaPezzo(null); },
   riprendi: (voci) => {
     const adesso = fonti;
     for (const v of voci) {
-      fumetto(v.domanda, v.ritaglio);
+      fumetto(v.domanda, v.ritaglio, v.citazione);
       fonti = v.fonti;
       disegna($("testo").appendChild(nodo("div", "risposta")), v.risposta, false);
       barra(v.id, v.salvata, v.ripasso, v.giudizio);
@@ -237,7 +239,7 @@ const azioni = {
   nota: (t) => { if ($("testo").childElementCount) $("testo").append(nodo("div", "nota", t)); },
   anteprima: (dati) => { $("anteprima").src = dati; $("anteprima").hidden = false; },
   domanda: (q) => {
-    const d = fumetto(q.testo, q.ritaglio);
+    const d = fumetto(q.testo, q.ritaglio, q.citazione);
     if ($("campo").value.trim() === q.testo) { $("campo").value = ""; anteprimaFormula(); }
     risposta = $("testo").appendChild(nodo("div", "risposta"));
     risposta.appendChild(nodo("div", "punti")).append(nodo("i"), nodo("i"), nodo("i"));
@@ -251,7 +253,7 @@ const azioni = {
     occupata = v;
     document.body.classList.toggle("occupata", v);
     $("invio").setAttribute("aria-label", $("invio").title = v ? "Ferma" : "Chiedi");
-    if (v) pronte(false);
+    if (v) { pronte(false); nascondiBarretta(); }
     if (!v && risposta) { if (testo) { disegna(risposta, testo, false); sfuma(risposta); } else risposta.remove(); risposta = null; }
   },
   // Più PDF vanno bene per la stessa richiesta: si sceglie con un clic.
@@ -338,7 +340,7 @@ let attesaPronte = 0;
 function pronte(su, ritardo = 0) {
   clearTimeout(attesaPronte);
   if (ritardo) { attesaPronte = setTimeout(pronte, ritardo, su); return; }
-  su = (su || !$("testo").childElementCount && !$("campo").value.trim()) && !occupata;  // senza conversazione restano in vista
+  su = (su || !$("testo").childElementCount && !$("campo").value.trim()) && !occupata && !cita;  // senza conversazione restano in vista
   $("pronte").classList.toggle("su", su);
   $("pronte").inert = !su;
 }
@@ -356,7 +358,7 @@ function preparaPronte() {
   basso.addEventListener("focusout", (e) => { if (e.relatedTarget && !basso.contains(e.relatedTarget)) pronte(false); });
   basso.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
-    if (!$("pronte").classList.contains("su")) { allega(null); return; }
+    if (!$("pronte").classList.contains("su")) { if (cita) citaPezzo(null); else allega(null); return; }
     pronte(false);
     campo.focus();
   });
@@ -367,16 +369,20 @@ function preparaPronte() {
 function allega(dati) {
   $("allegato").hidden = !dati;
   if (dati) $("allegato").firstChild.src = dati; else $("allegato").firstChild.removeAttribute("src");
-  $("campo").placeholder = dati ? "Aggiungi una domanda, o premi Invio" : domandaVuota;
+  segnaposto();
   segnaInvio();
 }
 const domandaVuota = $("campo").placeholder;
+function segnaposto() {
+  $("campo").placeholder = cita ? "Chiedi qualcosa su questo pezzo" : $("allegato").hidden ? domandaVuota : "Aggiungi una domanda, o premi Invio";
+}
 
-// Se c'è un pezzo allegato va con la domanda, scritta o di un pulsante.
+// Il pezzo allegato e quello citato vanno con la domanda, scritta o di un pulsante.
 async function manda(domanda, pulsante) {
   const conPezzo = !$("allegato").hidden;
-  const partita = await api.chiedi(domanda, pulsante, $("meglio").checked, conPezzo);
+  const partita = await api.chiedi(domanda, pulsante, $("meglio").checked, conPezzo, cita ? cita.testo : "");
   if (partita && conPezzo) allega(null);
+  if (partita && cita) citaPezzo(null);
   return partita;
 }
 
@@ -405,7 +411,9 @@ window.addEventListener("pywebviewready", async () => {
   }
   pezzo = c.pezzo;
   $("togli").onclick = () => { allega(null); $("campo").focus(); };
+  rispiega = c.rispiega;
   preparaPronte();
+  preparaEvidenzia();
   const ora = new Date().getHours();
   $("benvenuto").children[1].textContent = ora < 5 || ora > 17 ? "Buonasera" : ora < 13 ? "Buongiorno" : "Buon pomeriggio";
   $("benvenuto").lastChild.textContent = c.tipo === "cattura" ? "Cattura una zona dello schermo e chiedimi che cosa vuoi sapere." : "Apri una slide in Chrome e chiedi.";

@@ -5,7 +5,7 @@ from pathlib import Path
 
 from . import apri, memoria, ripasso
 from .corso import Archivio, dedicata, immagine, materiale, pdf_aperto, testo_pagina
-from .dialogo import immagine_url
+from .dialogo import RISPIEGA, immagine_url
 from .motore import FORMULE
 from .windows import campione, cattura_finestra, finestra_attiva, png, titolo
 
@@ -127,6 +127,16 @@ class Studio:
             dialogo.nuova_immagine(png(largo, alto, pixel), "nuova slide")
             self._da_capo("")
         return self._materiale(dialogo, None, domanda)
+
+    def continua(self, dialogo, domanda):
+        """Al posto di `guarda` quando si cita una risposta: vale la slide di quella conversazione, anche se intanto si è cambiata pagina."""
+        qui = None
+        if self.pagina_ora:
+            try:
+                qui = self._aggiorna(self.pagina_ora["file"]).pagine[self.pagina_ora["numero"] - 1]
+            except Exception:  # PDF spostato o cambiato: basta ciò che il modello ha già letto
+                return ""
+        return self._materiale(dialogo, qui, domanda) if self.archivio.cartella or qui else ""
 
     def _senza_slide(self, dialogo, domanda, motivo):
         """Si può chiedere anche senza slide, se c'è una cartella in cui cercare."""
@@ -325,7 +335,7 @@ class Studio:
 
     def concluso(self, voce, voci):
         voce["fonti"] = self.fonti
-        if len(voci) > 1 and voci[-2]["domanda"] == INTERROGA and voce["domanda"] not in dict(PRONTE):
+        if len(voci) > 1 and voci[-2]["domanda"] == INTERROGA and voce["domanda"] not in (*dict(PRONTE), RISPIEGA):
             voce["ripasso"] = True  # è la risposta a una domanda d'esame: lo studente dirà se la sapeva
         ora = self.pagina_ora
         self.salvabili[voce["id"]] = (voce, voci, ora)
