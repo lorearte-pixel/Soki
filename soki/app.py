@@ -158,6 +158,7 @@ class App:
         self.seguace.start()
         self.lavori.put(self._colloca)
         self.lavori.put(self.studio.prepara_cartella)
+        threading.Thread(target=self.motore.prepara, args=(SISTEMA_STUDIO,), daemon=True).start()
         while not self.uscendo:
             azione = self.lavori.get()
             try:

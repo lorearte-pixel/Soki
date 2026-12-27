@@ -14,7 +14,7 @@ domande e appunti non escono dal computer.
 
 ## Come si usa
 
-1. Avvia `Soki.cmd` e apri un PDF in Chrome: il pannello si aggancia da solo. Con altri programmi premi `Ctrl+Alt+S`.
+1. Avvia `Soki.cmd` e apri un PDF in Chrome: il pannello si aggancia da solo. Il modello si accende intanto, in circa mezzo minuto. Con altri programmi premi `Ctrl+Alt+S`.
 2. Premi un pulsante o scrivi una domanda. I pulsanti si nascondono con il triangolino in alto a destra, sopra di loro. A ogni domanda Soki guarda la pagina che c'è in quel momento.
 
 | Tasto | Che cosa fa |
@@ -81,8 +81,9 @@ dal computer. `chiave` serve solo se il programma ne chiede una.
 ### Con llama.cpp, acceso e spento da Soki
 
 Copia `config.example.json` in `config.json` e scrivi dove si trovano `llama-server.exe`
-([llama.cpp](https://github.com/ggml-org/llama.cpp)), il modello (`modello`) e il suo file `mmproj` (`occhi`). `minuti_fermo` è dopo
-quanto il modello si spegne da solo, `argomenti` sono opzioni in più per `llama-server`: quelle dell'esempio sono per Qwen4, con un
+([llama.cpp](https://github.com/ggml-org/llama.cpp)), il modello (`modello`) e il suo file `mmproj` (`occhi`). Il
+modello si accende con Soki e si spegne quando lo chiudi; per farlo spegnere anche dopo un po' senza domande scrivi i minuti in
+`minuti_fermo` (0: mai). `argomenti` sono opzioni in più per `llama-server`: quelle dell'esempio sono per Qwen4, con un
 altro modello parti da `[]`. Soki non parte se un altro `llama-server` è acceso.
 
 Provato con Qwen4 35B, una scheda da 12 GB e 32 GB di RAM: usa circa 18 GB di RAM e quasi tutta la scheda.

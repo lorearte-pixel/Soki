@@ -6,6 +6,6 @@
   "porta": 8092,
   "contesto": 16384,
   "argomenti": ["-cram", "0", "--moe-cache-fit"],
-  "minuti_fermo": 10,
+  "minuti_fermo": 0,
   "pause": [{"da": "13:00", "a": "13:10", "motivo": "un altro programma che usa la scheda video"}]
 }

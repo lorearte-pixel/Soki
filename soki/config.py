@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 
 RADICE = Path(__file__).resolve().parent.parent
 FILE = RADICE / "config.json"
-PREDEFINITE = {"nome": "il modello", "porta": 8092, "contesto": 16384, "argomenti": [], "minuti_fermo": 10, "pause": [], "chiave": ""}
+PREDEFINITE = {"nome": "il modello", "porta": 8092, "contesto": 16384, "argomenti": [], "minuti_fermo": 0, "pause": [], "chiave": ""}
 # Ciò che si aggiunge alla richiesta per una risposta veloce o ragionata: ogni modello ha il suo modo.
 RAGIONAMENTO = {"veloce": {"chat_template_kwargs": {"reasoning_effort": "low"}},
                 "a_fondo": {"chat_template_kwargs": {"reasoning_effort": "high"}}}

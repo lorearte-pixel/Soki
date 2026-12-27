@@ -159,6 +159,52 @@ class Soki(unittest.TestCase):
         with self.assertRaisesRegex(Occupato, "Nessuno risponde"):
             chiedi(indirizzo="http://127.0.0.1:1")
 
+    def test_acceso_da_subito_e_di_nuovo_dopo_una_pausa(self):
+        class Finto:
+            nostro, modello, indirizzo, chiave = True, None, "http://127.0.0.1:1/v1", ""
+
+            def __init__(self):
+                self.config, self.vivo = impostazioni, False
+
+            def avvia(self):
+                accensioni.append(self)
+                self.vivo = True
+                return self
+
+            def acceso(self):
+                return self.vivo
+
+            def chiudi(self):
+                self.vivo = False
+        accensioni, avvisi, richieste = [], [], []
+        impostazioni = {**config.PREDEFINITE, "ragionamento": config.RAGIONAMENTO}
+        motore = Motore(avvisi.append)
+        self.addCleanup(motore.chiudi)
+        sempre = [{"da": "00:00", "a": "23:59", "motivo": "x"}]
+        with (patch("soki.config.leggi", lambda: impostazioni), patch("soki.motore.scegli", lambda *a: Finto()),
+              patch.object(motore, "_controlla_scheda", lambda: None),
+              patch.object(motore, "_manda", lambda *a: iter(richieste.append(a[3:]) or ()))):
+            impostazioni["pause"] = sempre
+            motore.prepara("istruzioni")
+            self.assertRegex(avvisi[-1], "23:59.*si accende da solo")
+            motore._controlla()  # ancora in pausa: ci riprova senza ripetere l'avviso
+            self.assertEqual((len(accensioni), len(avvisi)), (0, 1))
+            impostazioni["pause"] = []
+            motore._controlla()
+            self.assertEqual((len(accensioni), richieste, avvisi[-1]), (1, [("istruzioni", 1)], "Pronto: il modello è acceso."))
+            motore.uso -= 10 ** 6  # fermo da giorni: resta acceso finché Soki è aperto
+            motore._controlla()
+            self.assertTrue(accensioni[0].vivo)
+            impostazioni["pause"] = sempre
+            motore._controlla()
+            self.assertFalse(accensioni[0].vivo)
+            impostazioni["pause"] = []
+            motore._controlla()
+            self.assertEqual(len(accensioni), 2)
+            motore.spegni()  # spento dall'utente: non si riaccende da solo
+            motore._controlla()
+            self.assertEqual((len(accensioni), motore.server), (2, None))
+
     def test_slide_cambiata_ma_non_per_un_cursore(self):
         def vista(neri, largo=400, alto=300):
             pixel = bytearray(b"\xff" * (largo * alto * 4))

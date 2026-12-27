@@ -1,4 +1,4 @@
-"""Il modello a richiesta: si accende alla prima domanda e si spegne dopo un po' senza uso o durante una pausa."""
+"""Il modello: si accende con Soki, si spegne alla chiusura, durante una pausa o, se richiesto, dopo un po' senza uso."""
 import base64
 import http.client
 import json
@@ -24,6 +24,10 @@ TOKEN = {"veloce": 3000, "a_fondo": 8000}  # lunghezza massima della risposta, r
 
 class Occupato(Exception):
     """Motivo, in parole semplici, per cui il modello non può partire o rispondere."""
+
+
+class InPausa(Occupato):
+    """La scheda video ora serve ad altro: ci si riprova dopo."""
 
 
 def peso(contenuto):
@@ -121,6 +125,7 @@ def pezzi(righe):
 class Motore:
     def __init__(self, avviso=lambda testo: None):
         self.avviso, self.server, self.uso = avviso, None, time.monotonic()
+        self.voluto, self.finito, self.sistema = False, False, SISTEMA  # voluto: dopo una pausa va riacceso da solo
         self.blocco = threading.RLock()
         self.cartella = tempfile.TemporaryDirectory(prefix="soki-", ignore_cleanup_errors=True)
         threading.Thread(target=self._sorveglia, daemon=True).start()
@@ -136,7 +141,7 @@ class Motore:
         ora = time.localtime()
         pausa = config.pausa(impostazioni["pause"], ora.tm_hour, ora.tm_min)
         if pausa:
-            raise Occupato(f"Fino alle {pausa['a']} la scheda video serve a {pausa.get('motivo', 'altro')}. Riprova dopo.")
+            raise InPausa(f"Fino alle {pausa['a']} la scheda video serve a {pausa.get('motivo', 'altro')}. Riprova dopo.")
         server = scegli(impostazioni, self.cartella.name)
         if server.nostro:
             self._controlla_scheda()
@@ -145,6 +150,7 @@ class Motore:
             self.server = server.avvia()
         except (NonParte, OSError) as e:
             raise Occupato(str(e)) from e
+        self.voluto = True
 
     @staticmethod
     def _controlla_scheda():
@@ -153,49 +159,85 @@ class Motore:
         if "llama-server.exe" in attivi.stdout:
             raise Occupato("C'è già un altro llama-server acceso e la scheda video non basta per due. Chiudilo e riprova.")
 
+    def prepara(self, sistema=None):
+        """Accende il modello in anticipo e gli fa leggere le istruzioni, così la prima domanda non aspetta.
+        Se c'è una pausa ci riprova `_sorveglia`; per ogni altro problema si riprova alla prima domanda."""
+        self.sistema, zitto = sistema or self.sistema, self.voluto
+        self.voluto = True
+        with self.blocco:
+            if self.finito or not self.voluto or self.server:  # chiuso, spento o già acceso mentre si aspettava
+                return
+            try:
+                self._accendi()
+                for _ in self._manda([{"role": "user", "content": "ciao"}], "veloce", threading.Event(), self.sistema, 1):
+                    pass
+                self.avviso(f"Pronto: {self.server.config['nome']} è acceso.")
+            except InPausa as e:
+                if not zitto:
+                    self.avviso(f"{e} Poi si accende da solo.".replace(" Riprova dopo.", ""))
+            except Exception as e:  # non deve fermare chi sorveglia
+                self.voluto = False
+                self.avviso(str(e) if isinstance(e, Occupato) else f"Errore imprevisto: {e!r}")
+
     def chiedi(self, messaggi, ragionamento, ferma, sistema=SISTEMA):
         """Genera i pezzi della risposta. `ferma` è un Event: chiudendo la connessione il server smette di scrivere."""
         with self.blocco:
             self._accendi()
-            self.uso = time.monotonic()
-            server = self.server
             self.avviso("Sto guardando…")
-            dove = urlsplit(server.indirizzo)
-            rete = (http.client.HTTPSConnection if dove.scheme == "https" else http.client.HTTPConnection)(dove.netloc, timeout=180)
-            try:
-                rete.request("POST", dove.path + "/chat/completions",
-                             json.dumps(corpo(server.config, server.modello, messaggi, ragionamento, sistema)),
-                             {"Content-Type": "application/json", **({"Authorization": f"Bearer {server.chiave}"} if server.chiave else {})})
-                risposta = rete.getresponse()
-                if risposta.status != 200:
-                    raise Occupato(rifiuto(risposta.status, risposta.read().decode("utf-8", "replace")))
-                for pezzo in separa(pezzi(risposta)):
-                    if ferma.is_set():
-                        return
-                    yield pezzo
-            except (OSError, http.client.HTTPException) as e:
-                raise Occupato(f"Collegamento con il modello interrotto, riprova. ({type(e).__name__})") from e
-            finally:
-                rete.close()
-                self.uso = time.monotonic()
+            yield from self._manda(messaggi, ragionamento, ferma, sistema)
 
-    def spegni(self):
+    def _manda(self, messaggi, ragionamento, ferma, sistema, massimo=None):
+        self.uso, server = time.monotonic(), self.server
+        dati = corpo(server.config, server.modello, messaggi, ragionamento, sistema)
+        if massimo:
+            dati["max_tokens"] = massimo
+        dove = urlsplit(server.indirizzo)
+        rete = (http.client.HTTPSConnection if dove.scheme == "https" else http.client.HTTPConnection)(dove.netloc, timeout=180)
+        try:
+            rete.request("POST", dove.path + "/chat/completions", json.dumps(dati),
+                         {"Content-Type": "application/json", **({"Authorization": f"Bearer {server.chiave}"} if server.chiave else {})})
+            risposta = rete.getresponse()
+            if risposta.status != 200:
+                raise Occupato(rifiuto(risposta.status, risposta.read().decode("utf-8", "replace")))
+            for pezzo in separa(pezzi(risposta)):
+                if ferma.is_set():
+                    return
+                yield pezzo
+        except (OSError, http.client.HTTPException) as e:
+            raise Occupato(f"Collegamento con il modello interrotto, riprova. ({type(e).__name__})") from e
+        finally:
+            rete.close()
+            self.uso = time.monotonic()
+
+    def spegni(self, pausa=False):
+        self.voluto = pausa
         with self.blocco:
+            self.voluto = pausa  # di nuovo: un'accensione in corso lo ha appena rimesso
             if self.server and self.server.nostro:
                 self.server.chiudi()
                 self.server = None
-                self.avviso("Modello spento: si riaccende alla prossima domanda.")
+                self.avviso("Modello spento: si riaccende " + ("dopo la pausa." if pausa else "alla prossima domanda."))
 
     def _sorveglia(self):
         while True:
             time.sleep(15)
-            server, ora = self.server, time.localtime()
-            if server and server.nostro and (time.monotonic() - self.uso > server.config["minuti_fermo"] * 60
-                                             or config.pausa(server.config["pause"], ora.tm_hour, ora.tm_min)):
+            self._controlla()
+
+    def _controlla(self):
+        server, ora = self.server, time.localtime()
+        if server is None:
+            if self.voluto:
+                self.prepara()
+        elif server.nostro:
+            fermo = server.config["minuti_fermo"] * 60
+            if config.pausa(server.config["pause"], ora.tm_hour, ora.tm_min):
+                self.spegni(pausa=True)
+            elif fermo and time.monotonic() - self.uso > fermo:
                 self.spegni()
 
     def chiudi(self):
         """All'uscita non si aspetta la risposta in corso: si chiude il server e basta."""
+        self.finito = True
         if self.server:
             self.server.chiudi()
         self.cartella.cleanup()
