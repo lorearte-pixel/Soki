@@ -45,6 +45,13 @@ controllo si ferma e lascia il posto.
 Controlla al massimo sei conti, scelti e trascritti dal modello: **non** il ragionamento, né i conti che non elenca. Se non sa
 rifarne uno, non dice niente. Un "non torna" può anche essere un conto trascritto male: guarda i passaggi.
 
+### Ripasso
+
+Dopo la tua risposta a "Interrogami" scegli tu tra "La sapevo" e "Da rivedere". Le domande da rivedere tornano dopo 1, 3, 7, 14 e 30
+giorni con il pulsante "Ripasso", che compare in alto quando ce n'è qualcuna: leggi la domanda, ci pensi, poi scopri la tua
+risposta di allora, il commento e la slide. Se non la sapevi si riparte dal giorno dopo. "Togli" elimina una domanda fatta male.
+"Ricomincia" non cancella il ripasso.
+
 ### Formule
 
 Un clic su una formula ne copia il LaTeX. Puoi scriverne anche tu, tra dollari: `$e^{At}$`. `Maiusc+Invio` va a capo.
@@ -121,6 +128,7 @@ Provato con Qwen4 35B, una scheda da 12 GB e 32 GB di RAM: usa circa 18 GB di RA
 | `corso.py` | Lettura da Chrome, testo dei PDF, ricerca delle pagine |
 | `memoria.py` | Conversazioni e appunti |
 | `conti.py` | Rifà i conti delle risposte |
+| `ripasso.py` | Domande da rivedere, a distanza di giorni |
 | `dialogo.py` | Domande e risposte, in comune tra le due finestre |
 | `motore.py` | Richieste al modello e risposte |
 | `server.py`, `config.py` | Dove gira il modello (acceso da Soki o da altri) e impostazioni |

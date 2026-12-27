@@ -63,12 +63,75 @@ function mostraConti(id, conti) {
   b.after(d);
 }
 
-function barra(id, salvata) {
+function barra(id, salvata, ripasso, giudizio) {
   if (!document.body.classList.contains("studio")) return;
   const b = $("testo").appendChild(nodo("div", "sotto-risposta")).appendChild(nodo("button", "", "Salva negli appunti"));
   b.dataset.voce = id;
   b.onclick = () => api.salva(id);
   if (salvata) segna(b);
+  if (!ripasso) return;
+  for (const [testo, classe] of [["La sapevo", "si"], ["Da rivedere", "no"]]) {
+    const g = b.parentElement.appendChild(nodo("button", classe, testo));
+    g.dataset.giudizio = id;
+    g.onclick = () => api.giudica(id, classe === "si");
+  }
+  if (giudizio) segnaGiudizio(id, giudizio);
+}
+
+function segnaGiudizio(id, giudizio) {
+  document.querySelectorAll(`[data-giudizio="${id}"]`).forEach((g) => {
+    g.classList.toggle("scelto", g.classList.contains(giudizio === "sapevo" ? "si" : "no"));
+  });
+}
+
+// Il ripasso: una scheda per volta. Prima solo la domanda, poi la risposta con la slide.
+let schede = [], fatte = 0;
+
+// I rimandi di una scheda valgono per i suoi PDF, non per quelli della conversazione aperta.
+function disegnaScheda(dove, t, s) {
+  const adesso = fonti;
+  fonti = s.fonti;
+  disegna($(dove), t, false);
+  fonti = adesso;
+}
+
+async function apriRipasso() {
+  schede = await api.ripasso();
+  fatte = 0;
+  if (!schede.length) return;
+  $("scheda").showModal();
+  mostraScheda();
+}
+
+function mostraScheda() {
+  const s = schede[fatte];
+  $("retro").hidden = true;
+  $("scopri").hidden = $("scarta").hidden = !s;
+  $("quale").textContent = s ? `Ripasso · ${fatte + 1} di ${schede.length}` + (s.file ? ` · ${s.file}, p. ${s.pagina}` : "") : "Ripasso";
+  if (!s) { $("chiesta").textContent = "Finito per oggi."; $("basta").focus(); return; }
+  disegnaScheda("chiesta", s.domanda, s);
+  $("scheda").scrollTop = 0;
+  $("scopri").focus();
+}
+
+async function scopri() {
+  const s = schede[fatte];
+  $("scopri").hidden = true;
+  disegnaScheda("tua", s.tua, s);
+  disegnaScheda("commento", s.commento, s);
+  $("slide").hidden = true;
+  $("retro").hidden = false;
+  const foto = await api.slide_ripasso(s.id);
+  if (foto && s === schede[fatte]) { $("slide").src = foto; $("slide").hidden = false; }
+}
+
+async function rispostaScheda(sapevo) {
+  const s = schede[fatte];
+  fatte += 1;
+  mostraScheda();
+  const giorni = await api.esito_ripasso(s.id, sapevo);
+  $("stato").textContent = sapevo === null ? "Tolta dal ripasso." : giorni === null ? "Imparata: non la ripropongo più."
+    : giorni === 1 ? "Te la ripropongo da domani." : `Te la ripropongo tra ${giorni} giorni.`;
 }
 
 const azioni = {
@@ -81,14 +144,16 @@ const azioni = {
       fumetto(v.domanda, v.ritaglio);
       fonti = v.fonti;
       disegna($("testo").appendChild(nodo("div", "risposta")), v.risposta, false);
-      barra(v.id, v.salvata);
+      barra(v.id, v.salvata, v.ripasso, v.giudizio);
       if (v.conti) mostraConti(v.id, v.conti);
     }
     fonti = adesso;
     $("ricomincia").hidden = !voci.length;
     $("testo").scrollTop = $("testo").scrollHeight;
   },
-  voce: (id) => { barra(id, false); $("ricomincia").hidden = false; },
+  voce: (v) => { barra(v.id, false, v.ripasso); $("ricomincia").hidden = false; },
+  giudicata: (g) => segnaGiudizio(g.id, g.giudizio),
+  ripasso: (n) => { $("ripasso").hidden = !n; $("ripasso").textContent = `Ripasso (${n})`; },
   conti: (c) => mostraConti(c.id, c.conti),
   salvata: (id) => { const b = document.querySelector(`[data-voce="${id}"]`); if (b) segna(b); },
   altrove: (a) => {
@@ -190,6 +255,12 @@ window.addEventListener("pywebviewready", async () => {
   $("cattura").onclick = () => api.cattura();
   $("spegni").onclick = () => api.spegni();
   $("appunti").onclick = () => api.appunti();
+  $("ripasso").onclick = apriRipasso;
+  $("scopri").onclick = scopri;
+  $("si").onclick = () => rispostaScheda(true);
+  $("no").onclick = () => rispostaScheda(false);
+  $("scarta").onclick = () => rispostaScheda(null);
+  $("basta").onclick = () => $("scheda").close();
   $("cartella").onclick = () => api.cartella();
   $("mostra").onclick = () => api.mostra();
   $("ricomincia").onclick = () => {

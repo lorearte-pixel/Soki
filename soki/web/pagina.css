@@ -14,7 +14,6 @@ body.cattura #appunti, body.cattura #cartella, body.cattura #ricomincia { displa
 #altrove { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 12px; font-size: 13.5px;
   background: var(--piano); border-bottom: 1px solid var(--bordo); }
 #altrove button { padding: 3px 10px; }
-#pronte .principale { border-color: var(--accento); }
 .domanda img { display: block; max-width: 100%; max-height: 220px; margin: 4px 0 7px; border-radius: 6px; }
 .sotto-risposta { margin: 2px 0 6px; }
 .sotto-risposta { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 10px; font-size: 13px; }
@@ -59,9 +58,16 @@ code { padding: 1px 5px; }
 dialog { width: calc(100vw - 20px); max-width: 1100px; max-height: calc(100vh - 20px); padding: 10px; color: var(--testo);
   background: var(--fondo); border: 1px solid var(--bordo); border-radius: 10px; }
 dialog::backdrop { background: rgb(0 0 0 / .65); }
-#barra { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
-#titolo { flex: 1; min-width: 0; font-size: 13px; color: var(--tenue); overflow-wrap: anywhere; }
-#foglio { display: block; width: 100%; border-radius: 4px; }
+.barra { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+#titolo, #quale { flex: 1; min-width: 0; font-size: 13px; color: var(--tenue); overflow-wrap: anywhere; }
+#foglio, #slide { display: block; width: 100%; border-radius: 4px; }
+#scheda { width: calc(100vw - 20px); }
+#chiesta { font-size: 16px; margin: 6px 0 12px; }
+.principale { border-color: var(--accento); }
+.scelta { display: flex; gap: 8px; position: sticky; bottom: -10px; padding: 10px 0; background: var(--fondo); }
+.scelta button { flex: 1; }
+#si, .sotto-risposta .scelto.si { border-color: var(--slide); color: var(--slide); }
+#no, .sotto-risposta .scelto.no { border-color: var(--piu); color: var(--piu); }
 a { color: var(--accento); }
 hr { border: 0; border-top: 1px solid var(--bordo); margin: 26px 0; }
 .appunti { display: block; height: auto; }

@@ -10,15 +10,26 @@
 <body>
 <header>
   <button id="cattura" title="Cattura una zona qualsiasi dello schermo (Ctrl+Alt+Q)">Cattura</button>
-  <button id="appunti">Appunti</button><button id="cartella" title="Scegli la cartella con i PDF dei tuoi corsi, una sottocartella per corso">Cartella</button><button id="ricomincia" hidden>Ricomincia</button>
+  <button id="appunti">Appunti</button><button id="cartella" title="Scegli la cartella con i PDF dei tuoi corsi, una sottocartella per corso">Cartella</button><button id="ripasso" title="Le domande che hai segnato da rivedere" hidden></button><button id="ricomincia" hidden>Ricomincia</button>
   <span id="guardo"></span><button id="spegni" title="Spegne il modello e libera la scheda video. Si riaccende alla prossima domanda.">Spegni</button>
 </header>
 <img id="anteprima" alt="Zona catturata" hidden>
 <div id="altrove" hidden><span id="dove"></span><button id="mostra">Mostra</button></div>
 <main id="testo" aria-live="polite"></main>
 <dialog id="lettore">
-  <div id="barra"><span id="titolo"></span><button id="prima" aria-label="Pagina precedente">‹</button><button id="dopo" aria-label="Pagina successiva">›</button><button id="chiudi">Chiudi</button></div>
+  <div class="barra"><span id="titolo"></span><button id="prima" aria-label="Pagina precedente">‹</button><button id="dopo" aria-label="Pagina successiva">›</button><button id="chiudi">Chiudi</button></div>
   <img id="foglio" alt="Pagina del corso">
+</dialog>
+<dialog id="scheda">
+  <div class="barra"><span id="quale"></span><button id="scarta" title="Non proporla più">Togli</button><button id="basta">Chiudi</button></div>
+  <div id="chiesta"></div>
+  <button id="scopri" class="principale">Mostra la risposta</button>
+  <div id="retro" hidden>
+    <h3>La tua risposta di allora</h3><div id="tua"></div>
+    <h3>Il commento</h3><div id="commento"></div>
+    <img id="slide" alt="La slide della domanda" hidden>
+    <div class="scelta"><button id="no">Da rivedere</button><button id="si">La sapevo</button></div>
+  </div>
 </dialog>
 <footer>
   <button id="tendina" aria-label="Pulsanti" aria-controls="pronte" aria-expanded="true"></button>

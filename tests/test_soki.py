@@ -7,11 +7,12 @@ import threading
 import time
 import unittest
 import zlib
+from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from soki import config, conti, memoria
+from soki import config, conti, memoria, ripasso
 from soki.app import App, Ponte
 from soki.corso import Archivio, materiale, parole, percorso, pulisci
 from soki.dialogo import COPIA, Dialogo, contenuto, immagine_url
@@ -425,6 +426,48 @@ class Soki(unittest.TestCase):
             self.assertEqual(len(visti[-1]), 7)
             studio.davanti = None
             self.assertIsNone(studio.anticipo(d))
+
+    def test_ripasso_a_distanza_di_giorni(self):
+        oggi = date(2026, 12, 27)
+
+        def tra(giorni):
+            return [s["id"] for s in ripasso.da_fare(oggi + timedelta(days=giorni))]
+        with patch.object(memoria, "MEMORIA", self.radice / "m"):
+            self.assertEqual(ripasso.leggi(), [])
+            ripasso.aggiungi({"id": "a"}, oggi)
+            ripasso.aggiungi({"id": "b"}, oggi)
+            ripasso.aggiungi({"id": "a"}, oggi)  # segnata due volte: resta una
+            self.assertEqual((tra(0), sorted(tra(1)), len(ripasso.leggi())), ([], ["a", "b"], 2))
+            self.assertEqual(ripasso.esito("a", True, oggi), 3)
+            self.assertEqual((tra(2), tra(3)), (["b"], ["b", "a"]))  # prima quella rimasta indietro
+            self.assertEqual(ripasso.esito("a", False, oggi), 1)
+            self.assertEqual([ripasso.esito("a", True, oggi) for _ in range(5)], [3, 7, 14, 30, None])
+            self.assertEqual([s["id"] for s in ripasso.leggi()], ["b"])
+            self.assertIsNone(ripasso.esito("mai vista", True, oggi))
+            ripasso.togli("b")
+            self.assertEqual(ripasso.leggi(), [])
+            (memoria.MEMORIA / "ripasso.json").write_text("[{", encoding="utf-8")
+            self.assertEqual(ripasso.leggi(), [])
+            self.assertTrue((memoria.MEMORIA / "ripasso.rovinato").exists())  # non si perde
+
+    def test_giudizio_dello_studente(self):
+        eventi = []
+        with patch.object(memoria, "MEMORIA", self.radice / "m"):
+            studio = Studio(lambda n, v=None: eventi.append((n, v)))
+            studio.pagina_ora = {"file": self.radice / "a.pdf", "numero": 2, "impronta": "x", "corso": "c"}
+            voci = []
+            for i, domanda in enumerate(("Interrogami", "è lineare", "e perché?", "Interrogami", "Spiegamelo semplice")):
+                voci.append({"id": str(i), "domanda": domanda, "risposta": f"r{i}"})
+                studio.concluso(voci[-1], voci)
+            self.assertEqual([v.get("ripasso", False) for v in voci], [False, True, False, False, False])
+            studio.giudica("1", False)
+            scheda, = ripasso.leggi()
+            self.assertEqual((scheda["domanda"], scheda["tua"], scheda["commento"], scheda["pagina"]), ("r0", "è lineare", "r1", 2))
+            self.assertEqual(memoria.leggi("x")[1]["giudizio"], "rivedere")
+            self.assertIsNone(studio.slide_ripasso("1"))  # il PDF non c'è più: niente immagine, nessun errore
+            studio.giudica("1", True)  # si può cambiare idea
+            self.assertEqual((ripasso.leggi(), voci[1]["giudizio"]), ([], "sapevo"))
+            self.assertIn(("ripasso", 0), eventi)
 
     def test_cartella_che_cambia(self):
         a = self.archivio(self.radice, Controlli={"uno.pdf": ["Pendolo semplice"]})

@@ -92,7 +92,7 @@ class Dialogo:
                 self.concluso(voce, self.voci)
             except OSError as e:
                 errore = f"Risposta non salvata: {e}"
-            self.invia("voce", voce["id"])
+            self.invia("voce", {"id": voce["id"], "ripasso": voce.get("ripasso", False)})
         self.invia("stato", errore or ("Fermato." if ferma.is_set() else "Ha ragionato troppo a lungo senza arrivare alla risposta: riprova." if motivo == "length" and not testo
                                        else "Risposta tagliata: era troppo lunga." if motivo == "length"
                                        else "Testo copiato negli appunti: incollalo con Ctrl+V." if da_copiare

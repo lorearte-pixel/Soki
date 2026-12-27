@@ -2,7 +2,7 @@
 import os
 from pathlib import Path
 
-from . import memoria
+from . import memoria, ripasso
 from .corso import Archivio, dedicata, immagine, materiale, pdf_aperto, testo_pagina
 from .dialogo import immagine_url
 from .motore import FORMULE
@@ -46,13 +46,13 @@ Regole:
 Quando interroghi lo studente fai una sola domanda, senza titoli e senza dare la risposta. Quando risponde, di' che cosa è giusto,
 che cosa manca e che cosa correggere, basandoti sulla slide; non dare voti."""
 
-PEZZO = "Spiegami questo pezzo"
+PEZZO, INTERROGA = "Spiegami questo pezzo", "Interrogami"
 PRONTE = ((PEZZO, "Spiegami solo il pezzo di slide nell'ultima immagine: che cosa dice, che cosa vuol dire ogni simbolo o elemento, e perché è lì."),
           ("Spiegamelo semplice", "Spiegami questa slide in modo semplice: qual è l'idea principale e che cosa vogliono dire i simboli?"),
           ("Da dove viene?", "Da dove viene il risultato o la formula principale di questa slide? Mostrami i passaggi saltati, uno per riga."),
           ("Fammi un esempio", "Fammi un esempio concreto con numeri semplici su questa slide, svolto passo per passo. In DALLA SLIDE richiama in una riga la formula che usi; l'esempio va in IN PIÙ, perché i numeri li scegli tu."),
           ("A cosa serve?", "A cosa serve ciò che dice questa slide? Come si collega a quello che di solito si studia prima e dopo?"),
-          ("Interrogami", "Fammi una domanda d'esame su questa slide, per vedere se ho capito."))
+          (INTERROGA, "Fammi una domanda d'esame su questa slide, per vedere se ho capito."))
 
 
 def altra_slide(prima, dopo):
@@ -261,6 +261,8 @@ class Studio:
 
     def concluso(self, voce, voci):
         voce["fonti"] = self.fonti
+        if len(voci) > 1 and voci[-2]["domanda"] == INTERROGA and voce["domanda"] not in dict(PRONTE):
+            voce["ripasso"] = True  # è la risposta a una domanda d'esame: lo studente dirà se la sapeva
         ora = self.pagina_ora
         self.salvabili[voce["id"]] = (voce, voci, ora)
         if ora:
@@ -273,6 +275,39 @@ class Studio:
             voce["conti"] = conti
             if ora:
                 memoria.scrivi(ora["impronta"], ora["file"].name, ora["numero"], voci)
+
+    # --- ripasso ---
+
+    def conta_ripasso(self):
+        self.invia("ripasso", len(ripasso.da_fare()))
+
+    def giudica(self, codice, sapevo):
+        """Il giudizio dello studente sulla sua risposta. Si può cambiare idea."""
+        voce, voci, ora = self.salvabili[codice]
+        if sapevo:
+            ripasso.togli(codice)
+        else:
+            posto = next(i for i, v in enumerate(voci) if v["id"] == codice)
+            ripasso.aggiungi({"id": codice, "domanda": voci[posto - 1]["risposta"], "tua": voce["domanda"], "commento": voce["risposta"],
+                              "fonti": voce["fonti"], "file": str(ora["file"]) if ora else None, "pagina": ora["numero"] if ora else None})
+        voce["giudizio"] = "sapevo" if sapevo else "rivedere"
+        if ora:
+            memoria.scrivi(ora["impronta"], ora["file"].name, ora["numero"], voci)
+        self.invia("giudicata", {"id": codice, "giudizio": voce["giudizio"]})
+        self.invia("stato", "Bene, non la ripropongo." if sapevo else "Te la ripropongo da domani con il pulsante “Ripasso”.")
+        self.conta_ripasso()
+
+    def slide_ripasso(self, codice):
+        """La slide di una scheda, anche se nel frattempo il PDF è stato spostato nella cartella dei corsi. None se non si trova."""
+        scheda = next((s for s in ripasso.leggi() if s["id"] == codice), None)
+        if not scheda or not scheda["file"]:
+            return None
+        file = Path(scheda["file"])
+        file = file if file.is_file() else self.noti.get(file.name)
+        try:
+            return immagine_url(immagine(file, scheda["pagina"])) if file else None
+        except Exception:  # pagina tolta o file rovinato
+            return None
 
     def ricomincia(self, dialogo):
         """Dimentica la conversazione di questa pagina. Gli appunti salvati restano."""

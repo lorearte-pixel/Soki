@@ -15,7 +15,7 @@ from pathlib import Path
 
 import webview
 
-from . import config, memoria
+from . import config, memoria, ripasso
 from .config import RADICE
 from .dialogo import COPIA, Dialogo, immagine_url
 from .motore import SISTEMA, Motore
@@ -86,6 +86,22 @@ class Ponte:
 
     def salva(self, codice):
         self._app.lavori.put(lambda: self._app.studio.salva(str(codice)))
+
+    def giudica(self, codice, sapevo):
+        self._app.lavori.put(lambda: self._app.studio.giudica(str(codice), bool(sapevo)))
+
+    def ripasso(self):
+        """Le schede di oggi. Dal nome del file si toglie il percorso: alla pagina basta quello."""
+        return [{**s, "file": Path(s["file"]).stem if s["file"] else None} for s in ripasso.da_fare()]
+
+    def slide_ripasso(self, codice):
+        return self._app.studio.slide_ripasso(str(codice))
+
+    def esito_ripasso(self, codice, sapevo):
+        """`sapevo` è None per togliere la scheda."""
+        giorni = ripasso.togli(str(codice)) if sapevo is None else ripasso.esito(str(codice), bool(sapevo))
+        self._app.studio.conta_ripasso()
+        return giorni
 
     def appunti(self):
         self._app.lavori.put(self._app.studio.apri_appunti)
@@ -158,6 +174,7 @@ class App:
                     else f"{' e '.join(presi)} già in uso (il programma è forse già aperto): usa i pulsanti.")
         self.seguace.start()
         self.lavori.put(self._colloca)
+        self.lavori.put(self.studio.conta_ripasso)
         self.lavori.put(self.studio.prepara_cartella)
         threading.Thread(target=self.motore.prepara, args=(SISTEMA_STUDIO,), daemon=True).start()
         while not self.uscendo:
