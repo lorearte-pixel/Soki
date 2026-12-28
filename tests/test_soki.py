@@ -13,7 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from soki import apri, config, conti, mappa, memoria, orale, ripasso, scansioni, traccia
+from soki import apri, config, conti, lavoro, mappa, memoria, orale, riassunto, ripasso, scansioni, traccia
 from soki.app import App, Ponte
 from soki.corso import Archivio, materiale, parole, percorso, posizione, pulisci
 from soki.dialogo import COPIA, RISPIEGA, Dialogo, contenuto, immagine_url
@@ -730,7 +730,7 @@ class Soki(unittest.TestCase):
             motore.ultima, motore.server.nostro = float("-inf"), False  # programma esterno: solo se lo si chiede
             l.passo()
             self.assertEqual(motore.chieste, 1)
-            l.atteso = "Analisi"
+            l.attesi = {"Analisi/a.pdf"}
             self.assertEqual(l.mancano()[0].documento.materia, "Analisi")
             l.passo()
             self.assertEqual(motore.chieste, 2)
@@ -750,14 +750,14 @@ class Soki(unittest.TestCase):
 
     def test_mappa_nuova_aspetta_le_scansioni(self):
         eventi, giri = [], [["p1", "p2"], ["p1", "p2"], ["p2"], []]
-        lettore = SimpleNamespace(atteso=None, mancano=lambda corso: [SimpleNamespace(documento="d") for _ in giri.pop(0)])
+        lettore = SimpleNamespace(attesi={"altro"}, mancano=lambda nomi: giri.pop(0))
         t = traccia.Traccia(None, None, eventi.append, lettore)
-        t._aspetta_scansioni("Reti", ["d"])
+        t._aspetta_scansioni([SimpleNamespace(nome="d")])
         self.assertEqual([e["testo"] for e in eventi], ["Leggo le pagine senza testo (1 di 2)…", "Leggo le pagine senza testo (2 di 2)…"])
-        self.assertIsNone(lettore.atteso)
+        self.assertEqual(lettore.attesi, {"altro"})
         giri[:], t.annullata = [["p1"]], True
-        with self.assertRaises(traccia.Annullato):
-            t._aspetta_scansioni("Reti", ["d"])
+        with self.assertRaises(lavoro.Annullato):
+            t._aspetta_scansioni([SimpleNamespace(nome="d")])
 
     def test_quali_domande_possono_essere_richieste_di_aprire(self):
         for si in ("apri la lezione 3", "Aprimi il pdf sulla stabilità", "puoi aprirmi reti 7?", "Mi riapri le slide di prima?", "aprimelo",
@@ -1020,6 +1020,62 @@ class Soki(unittest.TestCase):
         self.assertEqual(fuori, [{"nome": "i", "slide": [["Reti/vuota.pdf", 1, 1]]}])
         self.assertEqual(massimi, [2, 2])  # mai più capitoli che coppie di parti
 
+    def test_riassunto_parti_e_rimandi(self):
+        d = SimpleNamespace(nome="Reti/a.pdf", pagine=[SimpleNamespace(numero=n, superata=n == 3) for n in range(1, 8)])
+        m = {"file": [{"nome": "Reti/a.pdf"}], "fuori": [{"nome": "Copertine", "slide": [["Reti/a.pdf", 1, 1]]}],
+             "argomenti": [{"parti": [{"nome": "Dopo", "slide": [["Reti/a.pdf", 5, 6]]}, {"nome": "Altrove", "slide": [["Reti/b.pdf", 1, 9]]}]},
+                           {"parti": [{"nome": "Prima", "slide": [["Reti/b.pdf", 1, 1], ["Reti/a.pdf", 2, 3]]}, {"nome": "Ripetuta", "slide": [["Reti/a.pdf", 3, 3]]}]}]}
+        parti = riassunto.nella_mappa(d, m)
+        self.assertEqual(riassunto.utili(parti, d), [("Prima", [2]), (riassunto.LIBERE, [4, 7]), ("Dopo", [5, 6])])
+        self.assertIsNone(riassunto.nella_mappa(SimpleNamespace(nome="Reti/c.pdf"), m))  # esclusa dalla mappa: la divide il modello
+        self.assertEqual([len(g) for g in riassunto.gruppi(list(range(19)), 9)], [6, 6, 7])
+        self.assertEqual(riassunto.pulito("- Uno [p. 3-5]\n- Due (p. 7).\n- Tre (p. 7) e poi [pp. 8–9][p. 2]"), "- Uno [p. 3, 4, 5]\n- Due [p. 7].\n- Tre (p. 7) e poi [p. 8, 9] [p. 2]")
+
+    def test_riassunto_a_pezzi_e_ripreso(self):
+        self.mappa_di_prova(a=["Copertina", "Uno", "Due"])
+        eventi, chieste = [], []
+
+        class Finto:
+            server, voluto, guasto = True, True, True
+
+            def decidi(self, domanda, ferma, sistema, formato, fondo, tetto):
+                if formato:
+                    return json.dumps({"parti": [{"da": 1, "tipo": "copertina", "nome": "C"}, {"da": 2, "tipo": "da studiare", "nome": "Prima"},
+                                                 {"da": 3, "tipo": "da studiare", "nome": "Seconda"}]})
+                testo = domanda if isinstance(domanda, str) else "".join(c.get("text", "") for c in domanda[0]["content"])
+                chieste.append(testo)
+                if "«Seconda»" in testo and self.guasto:
+                    self.guasto = False
+                    raise Occupato("Collegamento interrotto")
+                return "### Tutto\n- breve [p. 2]" if isinstance(domanda, str) else f"- voce {len(chieste)} [p. 2]"
+        with patch("soki.studio.memoria.impostazioni", lambda **k: {"cartella": str(self.radice)}), patch("soki.riassunto.immagine", return_value=png(1, 1, bytes(4))):
+            studio = Studio(lambda *a: None)
+            ri = riassunto.Riassunti(Finto(), studio, eventi.append)
+            self.assertEqual(ri.elenco()["lezioni"], [{"nome": "Reti/a.pdf", "slide": 3, "fatto": False, "iniziato": False}])
+            ri.comincia("Reti/a.pdf")
+            ri.lavoro.join(5)
+            self.assertEqual(eventi[-1], {"lezione": "Reti/a.pdf", "errore": "Collegamento interrotto"})
+            aperto = ri.apri("Reti/a.pdf")
+            self.assertEqual((aperto["sezioni"], aperto["breve"]), ([{"nome": "Prima", "testo": "- voce 1 [p. 2]"}], ""))  # si può già leggere
+            self.assertIn("[p. 2]\nUno", chieste[0])
+            ri.comincia("Reti/a.pdf")
+            ri.lavoro.join(5)
+            self.assertEqual(eventi[-1], {"lezione": "Reti/a.pdf", "pronta": True})
+            self.assertEqual(sum("«Prima»" in c for c in chieste), 1)  # riprende da dove era
+            aperto = ri.apri("Reti/a.pdf")
+            self.assertEqual(([s["nome"] for s in aperto["sezioni"]], aperto["breve"], aperto["cambiato"]), (["Prima", "Seconda"], "### Tutto\n- breve [p. 2]", False))
+            self.assertTrue(ri.elenco("Reti")["lezioni"][0]["fatto"])
+            pagina = ri.nel_browser("Reti/a.pdf", True).read_text(encoding="utf-8")
+            self.assertIn("a.pdf#page=2", pagina)
+            ri.motore.guasto = True  # rifarlo non toglie quello che c'è finché il nuovo non è finito
+            ri.comincia("Reti/a.pdf")
+            ri.lavoro.join(5)
+            self.assertEqual(ri.apri("Reti/a.pdf")["breve"], "### Tutto\n- breve [p. 2]")
+            (self.radice / "Reti" / "a.pdf").write_text("Copertina\fUno\fDue\fTre", encoding="utf-8")
+            studio._aggiorna()
+            self.assertTrue(ri.apri("Reti/a.pdf")["cambiato"])
+            self.assertIsNone(ri.apri("Reti/z.pdf"))
+
     def test_mappa_nuova_annullata(self):
         self.mappa_di_prova(a=["Uno"])
         eventi, partita = [], threading.Event()
@@ -1088,6 +1144,13 @@ class Soki(unittest.TestCase):
         casi = {"Se $x_0=1$ allora": ["testo", "formula", "testo"], "$$a\n=b$$": ["formula"], "\\(a\\) e \\[b\\]": ["formula", "testo", "formula"],
                 "costa 5$ e poi 7$ in tutto": ["testo"], "arriva $e^{A": ["testo", "sospesa"], "tre \\$ scritti": ["testo"]}
         codice = f"const f=require({json.dumps(str(FORMULE_JS))});console.log(JSON.stringify({json.dumps(list(casi))}.map(t=>f.dividi(t).map(p=>p.tipo))))"
+        esito = subprocess.run(["node", "-e", codice], capture_output=True, text=True, encoding="utf-8", check=True)
+        self.assertEqual(json.loads(esito.stdout), list(casi.values()))
+
+    @unittest.skipUnless(shutil.which("node"), "serve node")
+    def test_grassetto_intorno_alle_formule(self):
+        casi = {"**Con $u=-h x$** (h)": "**Con** $u=-h x$ (h)", "**A** $x$ **B**": "**A** $x$ **B**", "**Il $K$ statico**": "**Il** $K$ **statico**", "costa **5$** oggi": "costa **5$** oggi"}
+        codice = f"const f=require({json.dumps(str(FORMULE_JS))});console.log(JSON.stringify({json.dumps(list(casi))}.map(f.grassetti)))"
         esito = subprocess.run(["node", "-e", codice], capture_output=True, text=True, encoding="utf-8", check=True)
         self.assertEqual(json.loads(esito.stdout), list(casi.values()))
 

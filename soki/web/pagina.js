@@ -238,6 +238,7 @@ const azioni = {
   anteprima: (dati) => { $("anteprima").src = dati; $("anteprima").hidden = false; },
   domanda: (q) => {
     chiudiMappa();
+    chiudiRiassunti();
     const d = fumetto(q.testo, q.ritaglio, q.citazione);
     if ($("campo").value.trim() === q.testo) { $("campo").value = ""; anteprimaFormula(); }
     risposta = $("testo").appendChild(nodo("div", "risposta"));
@@ -268,7 +269,8 @@ const azioni = {
   fonti: (f) => { fonti = f; },
   orale: (d) => orale[d.fase](d),
   mappa: (d) => avanzaMappa(d),
-  allega: (dati) => { chiudiMappa(); allega(dati); $("campo").focus(); },
+  riassunto: (d) => avanzaRiassunto(d),
+  allega: (dati) => { chiudiMappa(); chiudiRiassunti(); allega(dati); $("campo").focus(); },
   fuoco: () => $("campo").focus(),
 };
 

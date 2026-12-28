@@ -324,13 +324,13 @@ def testo_pagina(file, numero):
             documento.close()
 
 
-def immagine(file, numero):
+def immagine(file, numero, lato=LATO):
     """PNG nitido di una pagina."""
     with _pdfium:
         documento = pypdfium2.PdfDocument(file)
         try:
             pagina = documento[numero - 1]
-            b = pagina.render(scale=LATO / max(pagina.get_size()), prefer_bgrx=True)
+            b = pagina.render(scale=lato / max(pagina.get_size()), prefer_bgrx=True)
             return png(b.width, b.height, bytes(b.buffer))
         finally:
             documento.close()

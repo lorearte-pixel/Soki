@@ -14,7 +14,7 @@
 <script>
 "use strict";
 const { titolo, testo } = JSON.parse(document.getElementById("dati").textContent);
-document.title = "Appunti: " + titolo;
+document.title = titolo;
 ganci.collegamenti = true;
 ganci.copia = (t) => navigator.clipboard.writeText(t);
 disegna(document.getElementById("testo"), testo, false);

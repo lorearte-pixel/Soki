@@ -42,7 +42,7 @@ function parole(dove, t) {
 
 function disegna(dove, t, inArrivo) {
   dove.replaceChildren();
-  t.split(/^```.*$/m).forEach((parte, n) => {
+  grassetti(t).split(/^```.*$/m).forEach((parte, n) => {
     if (n % 2) { dove.append(nodo("pre", "", parte.replace(/^\n|\n$/g, ""))); return; }
     let riga = null;
     const chiudi = () => { riga = null; };

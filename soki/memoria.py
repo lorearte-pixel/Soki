@@ -120,15 +120,18 @@ def salva_appunto(corso, voce, titolo, origine=None, file=None):
 
 
 def pagina_appunti(corso):
-    """Gli appunti del corso come pagina da aprire nel browser, con le formule. None se non ce ne sono."""
+    """Gli appunti del corso come pagina da aprire nel browser. None se non ce ne sono."""
     fonte = APPUNTI / f"{corso}.md"
-    if not fonte.exists():
-        return None
-    dati = json.dumps({"titolo": corso, "testo": fonte.read_text(encoding="utf-8-sig")}).replace("<", "\\u003c")
+    return pagina_web("Appunti", corso, fonte.read_text(encoding="utf-8-sig")) if fonte.exists() else None
+
+
+def pagina_web(cosa, titolo, testo):
+    """Un testo come pagina da aprire nel browser, con le formule. I collegamenti li deve avere già messi il programma."""
+    dati = json.dumps({"titolo": f"{cosa}: {titolo}", "testo": testo}).replace("<", "\\u003c")
     pagina = (WEB / "appunti.html").read_text(encoding="utf-8")
     for segno, valore in (("@WEB@", WEB.as_uri()), ("@BASE@", APPUNTI.as_uri() + "/"), ("@DATI@", dati)):
         pagina = pagina.replace(segno, valore)
     MEMORIA.mkdir(exist_ok=True)
-    esce = MEMORIA / f"appunti-{corso}.html"
+    esce = MEMORIA / f"{cosa.lower()}-{titolo}.html"
     esce.write_text(pagina, encoding="utf-8")
     return esce

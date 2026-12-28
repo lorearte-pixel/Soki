@@ -31,17 +31,17 @@ class Lettore:
 
     def __init__(self, motore, studio, libero=lambda: True, avvisa=lambda testo: None, smesso=lambda: None):
         self.motore, self.studio, self.libero, self.avvisa, self.smesso = motore, studio, libero, avvisa, smesso
-        self.impegnato, self.atteso, self.ferma = False, None, threading.Event()  # atteso: il corso di cui si sta creando la mappa
+        self.impegnato, self.attesi, self.ferma = False, set(), threading.Event()  # attesi: i PDF che servono a un lavoro chiesto dallo studente
         self.saltate, self.guasti, self.lette = set(), 0, 0
 
-    def mancano(self, corso=None):
-        """Le pagine ancora da leggere, prima quelle del PDF aperto e del suo corso. Con `corso`, solo le sue."""
+    def mancano(self, nomi=None):
+        """Le pagine ancora da leggere, prima quelle del PDF aperto e del suo corso. Con `nomi`, solo quelle di questi PDF."""
         if self.guasti >= GUASTI:
             return []
         documenti, davanti = self.studio.archivio.documenti, self.studio.davanti
         aperto = next((d for d in documenti if davanti and d.file == davanti[0]), None)
-        ordine = sorted(documenti, key=lambda d: (d.materia != self.atteso, d is not aperto, not aperto or d.materia != aperto.materia))
-        return [p for d in ordine if corso in (None, d.materia) for p in d.pagine if p.muta and (d.impronta, p.numero) not in self.saltate]
+        ordine = sorted(documenti, key=lambda d: (d.nome not in self.attesi, d is not aperto, not aperto or d.materia != aperto.materia))
+        return [p for d in ordine if nomi is None or d.nome in nomi for p in d.pagine if p.muta and (d.impronta, p.numero) not in self.saltate]
 
     def lavora(self, fine):
         """Per tutta la vita del programma, finché `fine` non è premuto."""
@@ -84,7 +84,7 @@ class Lettore:
         server = self.motore.server
         if not server:
             return False
-        if self.atteso:  # l'ha chiesto lo studente, che sta aspettando la mappa
+        if self.attesi:  # servono a qualcosa che lo studente ha chiesto
             return True
         # a un programma esterno, che può essere in rete o a pagamento, non si manda niente senza che lo si chieda
         return bool(server.nostro and self.libero() and time.monotonic() - self.motore.ultima > QUIETE)

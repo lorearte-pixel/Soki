@@ -44,4 +44,10 @@ function rimandi(t) {
   });
 }
 
-if (typeof module !== "undefined") module.exports = { dividi, rimandi };
+// "**Il guadagno $K$ statico**" diventa "**Il guadagno** $K$ **statico**": le formule si disegnano a parte e spezzerebbero il grassetto.
+function grassetti(t) {
+  return t.replace(/\*\*([^*\n]+)\*\*/g, (tutto, dentro) => !/\$[^$]+\$/.test(dentro) ? tutto
+    : dentro.split(/(\$\$?[^$]+\$\$?)/).map((p, i) => i % 2 ? p : p.replace(/^(\s*)(.*\S)(\s*)$/, "$1**$2**$3")).join(""));
+}
+
+if (typeof module !== "undefined") module.exports = { dividi, rimandi, grassetti };

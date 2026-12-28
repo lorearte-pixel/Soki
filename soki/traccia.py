@@ -1,14 +1,12 @@
 """Crea la mappa di un corso con il modello: divide ogni PDF in parti, ne ricava gli argomenti e mette ogni parte al suo posto.
 
 È un lavoro di fondo: dura qualche minuto e lascia il posto a ogni domanda. Il modello vede solo l'inizio del testo di ogni slide."""
-import json
 import math
 import re
-import threading
-import time
 
 from . import mappa
 from .corso import senza_piede
+from .lavoro import Lavoro
 from .motore import Occupato
 from .orale import e_raccolta
 from .schema import lista, oggetto, schema
@@ -66,10 +64,6 @@ NOMI = """Il corso «{corso}» è diviso in questi argomenti, ognuno con le sue 
 
 Dai a ogni argomento il nome definitivo: la cosa principale che tiene insieme le sue parti, non il loro elenco. Se quello provvisorio va già bene lascialo com'è.
 {titoli}"""
-
-
-class Annullato(Exception):
-    pass
 
 
 def naturale(nome):
@@ -214,66 +208,34 @@ def _fuori(divisi):
     return list(voci.values())
 
 
-class Traccia:
-    """Un corso per volta. `stato` è ciò che la pagina mostra: {"corso", "testo", "fatto"}, oppure {"corso", "errore"}."""
+class Traccia(Lavoro):
+    """La mappa di un corso per volta."""
 
-    def __init__(self, motore, studio, invia, lettore=None):
-        self.motore, self.studio, self.invia, self.lettore = motore, studio, invia, lettore
-        self.stato, self.ferma, self.annullata, self.lavoro = None, threading.Event(), False, None
+    def __init__(self, *a):
+        super().__init__(*a)
         self.divisi = {}  # i PDF già divisi: se qualcosa va storto non si ricomincia da capo
-
-    @property
-    def impegnato(self):
-        return bool(self.lavoro and self.lavoro.is_alive())
 
     def comincia(self, corso):
         """False se il corso ha già una mappa o se se ne sta creando un'altra."""
-        if self.impegnato or mappa.pronta(corso):
-            return False
-        self.annullata, self.ferma = False, threading.Event()
-        self._avanza(corso, "Mi preparo…", 0)
-        self.lavoro = threading.Thread(target=self._lavora, args=(corso,), daemon=True)
-        self.lavoro.start()
-        return True
+        return not self.impegnato and not mappa.pronta(corso) and self._parti(corso=corso)
 
-    def annulla(self):
-        self.annullata = True
-        self.ferma.set()
+    def _chiama(self, testo, formato, tetto):
+        return self._chiedi(testo, SISTEMA, formato, tetto)
 
-    def _avanza(self, corso, testo, fatto):
-        self.stato = {"corso": corso, "testo": testo, "fatto": fatto}
-        self.invia(self.stato)
-
-    def _lavora(self, corso):
-        try:
-            self._crea(corso)
-            self.stato = None
-            self.invia({"corso": corso, "pronta": True})
-        except Annullato:
-            self.stato = None
-            self.invia({"corso": corso, "annullata": True})
-        except Exception as e:  # la finestra deve restare usabile
-            self.stato = {"corso": corso, "errore": str(e) if isinstance(e, Occupato) else "La risposta del modello non si capisce. Riprova." if isinstance(e, ValueError)
-                          else f"Errore imprevisto: {e!r}"}
-            self.invia(self.stato)
-
-    def _crea(self, corso):
+    def _fai(self):
+        corso = self.chi["corso"]
         self.studio._aggiorna()
         tutti = sorted((d for d in self.studio.archivio.documenti if d.materia == corso), key=lambda d: naturale(d.nome))
         documenti = [d for d in tutti if not e_raccolta(d)]
         if not documenti:
             raise Occupato("In questo corso non ci sono slide.")
-        if not self.motore.server:
-            self._avanza(corso, "Aspetto che il modello sia acceso…", 0)
-            self.motore.prepara()
-            if not self.motore.server and not self.motore.voluto:  # durante una pausa invece si riaccende da solo
-                raise Occupato("Il modello non si accende: il motivo è scritto qui sotto.")
-        self._aspetta_scansioni(corso, documenti)
-        self._avanza(corso, "Guardo quali file sono lezioni…", 0.01)
+        self._accendi()
+        self._aspetta_scansioni(documenti)
+        self._avanza("Guardo quali file sono lezioni…", 0.01)
         documenti = lezioni(self._chiama, corso, documenti)
         pagine, lette, divisi = sum(len(d.pagine) for d in documenti), 0, []
         for i, d in enumerate(documenti, 1):
-            self._avanza(corso, f"Leggo {d.file.stem} ({i} di {len(documenti)})…", 0.02 + 0.78 * lette / pagine)
+            self._avanza(f"Leggo {d.file.stem} ({i} di {len(documenti)})…", 0.02 + 0.78 * lette / pagine)
             chiave = (d.nome, *mappa.impronte(d))
             if chiave not in self.divisi:
                 self.divisi[chiave] = dividi(self._chiama, d)
@@ -282,42 +244,6 @@ class Traccia:
             lette += len(d.pagine)
         if not divisi:
             raise Occupato("In questi PDF non trovo testo da cui ricavare gli argomenti.")
-        argomenti, fuori = raccogli(self._chiama, corso, divisi, lambda i: self._avanza(corso, "Raccolgo le parti in argomenti…", 0.8 + 0.19 * i / len(divisi)))
+        argomenti, fuori = raccogli(self._chiama, corso, divisi, lambda i: self._avanza("Raccolgo le parti in argomenti…", 0.8 + 0.19 * i / len(divisi)))
         usati = {d.nome for d, _ in divisi}
         mappa.crea(corso, tutti, argomenti, fuori, [d.nome for d in tutti if d.nome not in usati])
-
-    def _aspetta_scansioni(self, corso, documenti):
-        """Le pagine senza testo le trascrive il Lettore, che intanto dà la precedenza a questo corso."""
-        if not self.lettore:
-            return
-        self.lettore.atteso, tutte, prima = corso, None, None
-        try:
-            while mancano := sum(p.documento in documenti for p in self.lettore.mancano(corso)):
-                if self.annullata:
-                    raise Annullato
-                tutte = tutte or mancano
-                if mancano != prima:
-                    self._avanza(corso, f"Leggo le pagine senza testo ({tutte - mancano + 1} di {tutte})…", 0)
-                    prima = mancano
-                time.sleep(0.2)
-        finally:
-            self.lettore.atteso = None
-
-    def _chiama(self, testo, formato, tetto):
-        """Una risposta del modello. Se intanto arriva una domanda dello studente, la richiesta si ferma e poi si rifà."""
-        domanda = testo
-        for _ in range(3):
-            while True:
-                self.ferma = ferma = threading.Event()
-                if self.annullata:
-                    raise Annullato
-                risposta = self.motore.decidi(domanda, ferma, SISTEMA, formato, fondo=True, tetto=tetto)
-                if self.annullata:
-                    raise Annullato
-                if not ferma.is_set():
-                    break
-            try:
-                return json.loads(risposta)
-            except ValueError:  # vuota o a metà
-                domanda = testo + "\n\nScrivi subito la risposta, completa e senza dilungarti."
-        raise ValueError("risposta incompleta")

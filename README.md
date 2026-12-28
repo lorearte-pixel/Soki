@@ -69,6 +69,20 @@ mette circa un minuto ogni 90 slide. Intanto puoi chiudere la mappa e fare doman
 correggere**: qualche parte può essere troppo grande o cominciare una slide prima o dopo. Lascia fuori temi d'esame e progetti. Se ci sono
 pagine senza testo prima le trascrive, e ci mette di più. Se un corso ha già una mappa, non la rifà.
 
+### Riassunti
+
+Nel menu ⋯, "Riassunti" elenca le lezioni del corso, cioè i suoi PDF. "Scrivi il riassunto" ne fa due versioni, che scegli in alto:
+
+- **Completo**: per studiare. Definizioni, formule, ipotesi e risultati, una parte alla volta, guardando anche le figure. Lo leggi man mano.
+- **Breve**: per ripassare il giorno prima. Si ricava dal completo, quindi arriva alla fine.
+
+Ogni voce ha accanto la sua slide: un clic la mostra. Ci mette circa 4 secondi a slide, quindi più di otto minuti per una lezione da 127. Intanto puoi chiudere
+e fare domande; se lo fermi, poi riprende da dov'era. Le parti sono quelle della mappa del corso, se c'è; ciò che lì "non è da studiare" resta
+fuori. "Apri nel browser" lo mostra in grande, da stampare.
+
+**Può sbagliare o saltare qualcosa**, soprattutto il breve, che semplifica: per le ipotesi esatte di un teorema guarda il completo o la slide.
+"Rifallo" lo riscrive da capo, e il vecchio resta finché il nuovo non è pronto. Se il PDF cambia, Soki lo segnala.
+
 ### Simula l'orale
 
 Nel menu ⋯, "Simula l'orale" ti fa tre domande prese dalle raccolte del corso: i PDF con "domande" oppure "orale" nel nome, dentro la
@@ -191,6 +205,8 @@ Provato con Qwen4 35B, una scheda da 12 GB e 32 GB di RAM: usa circa 18 GB di RA
 | `ripasso.py` | Domande da rivedere, a distanza di giorni |
 | `mappa.py` | La mappa di un corso: argomenti, parti, slide e correzioni |
 | `traccia.py` | Crea la mappa con il modello |
+| `riassunto.py` | Riassume una lezione |
+| `lavoro.py` | Ciò che mappa e riassunto hanno in comune: avanzamento, annullamento, precedenza alle domande |
 | `orale.py` | Simula l'orale: raccolte, domande, rincalzi e giudizi |
 | `dialogo.py` | Domande e risposte, in comune tra le due finestre |
 | `motore.py` | Richieste al modello e risposte |

@@ -6,6 +6,7 @@ Ctrl+Alt+Q  cattura una zona qualsiasi dello schermo, in una finestra a parte
 """
 import ctypes
 import json
+import os
 import queue
 import subprocess
 import sys
@@ -20,6 +21,7 @@ from .config import RADICE
 from .dialogo import COPIA, RISPIEGA, Dialogo, immagine_url
 from .motore import SISTEMA, Motore
 from .orale import Orale
+from .riassunto import Riassunti
 from .scansioni import Lettore
 from .studio import LARGO, SPAZIO, PEZZO, PRONTE as PRONTE_STUDIO, SISTEMA as SISTEMA_STUDIO, Studio
 from .traccia import Traccia
@@ -151,6 +153,24 @@ class Ponte:
         mappa.dimentica(str(corso), str(nome))
         return self.mappa(corso)
 
+    # --- riassunti ---
+
+    def riassunti(self, corso=None):
+        return self._app.riassunti.elenco(str(corso) if corso else None)
+
+    def riassunto(self, nome):
+        return self._app.riassunti.apri(str(nome))
+
+    def riassunto_scrivi(self, nome):
+        self._app.letta = None  # il modello metterà da parte la slide: va riletta
+        return self._app.riassunti.comincia(str(nome))
+
+    def riassunto_annulla(self):
+        self._app.riassunti.annulla()
+
+    def riassunto_browser(self, nome, breve):
+        self._app.lavori.put(lambda: self._app.apri_riassunto(str(nome), bool(breve)))
+
     # --- orale ---
 
     def orale(self, corso=None):
@@ -225,6 +245,7 @@ class App:
         self.orale = Orale(self.motore, self.studio, lambda dato: self.pannello.invia("orale", dato))
         self.lettore = Lettore(self.motore, self.studio, self._libero, lambda testo: self.pannello.invia("stato", testo), self._scorda)
         self.traccia = Traccia(self.motore, self.studio, lambda dato: self.pannello.invia("mappa", dato), self.lettore)
+        self.riassunti = Riassunti(self.motore, self.studio, lambda dato: self.pannello.invia("riassunto", dato), self.lettore)
         self.pannello.web.events.closed += self.esci
         self.ritaglio.web.events.closing += self._nascondi_cattura
 
@@ -267,11 +288,11 @@ class App:
                     pass
 
     def _niente_di_fondo(self):
-        return not (self.orale.impegnato or self.traccia.impegnato or self.lettore.impegnato)
+        return not (self.orale.impegnato or self.traccia.impegnato or self.riassunti.impegnato or self.lettore.impegnato)
 
     def _libero(self):
         """Vero se si possono leggere le pagine senza testo senza rallentare nessuno."""
-        return not (self.orale.impegnato or self.traccia.impegnato or self.pannello.dialogo.occupata or self.ritaglio.dialogo.occupata)
+        return not (self.orale.impegnato or self.traccia.impegnato or self.riassunti.impegnato or self.pannello.dialogo.occupata or self.ritaglio.dialogo.occupata)
 
     def _scorda(self):
         self.letta = None  # il modello ha messo da parte la slide: va riletta
@@ -363,6 +384,11 @@ class App:
         self.pannello.dialogo.verifica.set()
         self.orale.apri(corso)
         return True
+
+    def apri_riassunto(self, nome, breve):
+        pagina = self.riassunti.nel_browser(nome, breve)
+        if pagina:
+            os.startfile(pagina)
 
     def scegli_cartella(self):
         ora = self.studio.archivio.cartella
