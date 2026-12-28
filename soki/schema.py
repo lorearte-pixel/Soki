@@ -12,5 +12,5 @@ def oggetto(**campi):
     return {"type": "object", "properties": campi, "required": list(campi), "additionalProperties": False}
 
 
-def lista(cosa, massimo=None):
-    return {"type": "array", "items": cosa, **({"maxItems": massimo} if massimo else {})}
+def lista(cosa, massimo=None, minimo=0):
+    return {"type": "array", "items": cosa, **({"maxItems": massimo} if massimo else {}), **({"minItems": minimo} if minimo else {})}

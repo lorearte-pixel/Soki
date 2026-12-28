@@ -10,6 +10,7 @@ import zlib
 from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from soki import apri, config, conti, mappa, memoria, orale, ripasso, traccia
@@ -889,12 +890,10 @@ class Soki(unittest.TestCase):
                         raise Occupato("Collegamento interrotto")
                     pagine = campi["parti"]["items"]["properties"]["da"]["enum"]
                     return json.dumps({"parti": [{"da": p, "tipo": "copertina" if "Titolo" in testo and p == 1 else "da studiare", "nome": f"P{p}"} for p in pagine]})
-                if "argomenti" in campi:
-                    return json.dumps({"argomenti": [{"nome": "Uno", "comprende": ""}, {"nome": "Vuoto", "comprende": ""}, {"nome": "Due", "comprende": ""}]})
                 scelte = campi["1"].get("enum")
                 if scelte == ["lezione", "altro"]:
                     return json.dumps({k: "altro" if f"{k}. tema.pdf" in testo else "lezione" for k in campi})
-                return json.dumps({k: ("Uno" if "10 - a" in testo else "Due") if scelte else f"Nome {k}" for k in campi})
+                return json.dumps({k: "nuovo" if scelte else f"Nome {k}" for k in campi})
         with patch("soki.studio.memoria.impostazioni", lambda **k: {"cartella": str(self.radice)}):
             studio = Studio(lambda *a: None)
             t = traccia.Traccia(Finto(), studio, eventi.append)
@@ -911,10 +910,33 @@ class Soki(unittest.TestCase):
             self.assertEqual([e["fatto"] for e in eventi if "fatto" in e][-4:], sorted(e["fatto"] for e in eventi if "fatto" in e)[-4:])
             m = studio.mappa("Reti")["mappa"]
             self.assertEqual([(a["nome"], [p["slide"] for p in a["parti"]]) for a in m["argomenti"]],
-                             [("Nome 1", [[["Reti/10 - a.pdf", 1, 1]], [["Reti/10 - a.pdf", 2, 2]]]), ("Nome 2", [[["Reti/2 - b.pdf", 2, 2]]])])
+                             [("Nome 1", [[["Reti/2 - b.pdf", 2, 2]]]), ("Nome 2", [[["Reti/10 - a.pdf", 1, 1]], [["Reti/10 - a.pdf", 2, 2]]])])
             self.assertEqual(m["fuori"], [{"nome": "Copertine", "slide": [["Reti/2 - b.pdf", 1, 1]]}])
             self.assertEqual(sorted(m["esclusi"]), ["Reti/domande.pdf", "Reti/tema.pdf"])
             self.assertFalse(t.comincia("Reti"))  # la mappa c'è: le correzioni non si toccano
+
+    def test_mappa_nuova_capitoli_uniti_tra_le_lezioni(self):
+        def pdf(nome, pagine):
+            return SimpleNamespace(nome=f"Reti/{nome}.pdf", file=Path(f"{nome}.pdf"), pagine=[None] * pagine)
+
+        def parti(*nomi):
+            return [{"nome": n, "tipo": "da studiare", "da": i, "a": i} for i, n in enumerate(nomi, 1)]
+        massimi = []
+
+        def chiama(testo, formato, tetto):
+            campi = formato["json_schema"]["schema"]["properties"]
+            if "capitoli" in campi:
+                massimi.append(campi["capitoli"]["maxItems"])
+                return {"capitoli": [{"da": 3, "nome": "Nomi"}, {"da": 1, "nome": "Clienti"}]}
+            if "enum" in campi["1"]:
+                self.assertEqual(campi["1"]["enum"], ["nuovo"])
+                return {"1": "nuovo", "2": "nuovo", "3": "2", "4": "3"}  # il quarto si unisce al terzo, e con lui al secondo
+            return {k: "Uguale" for k in campi}
+        divisi = [(pdf("lunga", 60), parti("a", "b", "c", "d")), (pdf("corta", 4), parti("e", "f", "g", "h")), (pdf("vuota", 1), [{**parti("i")[0], "tipo": "copertina"}])]
+        argomenti, fuori = traccia.raccogli(chiama, "Reti", divisi)
+        self.assertEqual([(a["nome"], "".join(p["nome"] for p in a["parti"])) for a in argomenti], [("Clienti", "ab"), ("Nomi", "cdefgh")])  # nomi doppi: restano i provvisori
+        self.assertEqual(fuori, [{"nome": "i", "slide": [["Reti/vuota.pdf", 1, 1]]}])
+        self.assertEqual(massimi, [2, 2])  # mai più capitoli che coppie di parti
 
     def test_mappa_nuova_annullata(self):
         self.mappa_di_prova(a=["Uno"])
