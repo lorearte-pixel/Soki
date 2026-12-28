@@ -4,7 +4,7 @@ let mappaAperta = false, apriMappa = null, chiudiMappa = null, avanzaMappa = nul
 {
   const FUORI = "fuori", LIBERE = "libere", aperti = new Set();
   const MATITA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19zM13.5 6.5l4 4"/></svg>';
-  let conta = 0, corsi = [], corso = null, m = null, qui = null, mod = null, creo = null, pagine = 0, passi = [], coda = Promise.resolve(), giro = 0;
+  let conta = 0, corsi = [], corso = null, m = null, qui = null, mod = null, creo = null, pagine = 0, mute = 0, passi = [], coda = Promise.resolve(), giro = 0;
   const avvisa = (t) => { $("stato").textContent = t; };
   const parte = (id) => m.parti.find((p) => p.id === id);
   const argomentoDi = (id) => m.arg.find((a) => a.id === id);
@@ -255,7 +255,7 @@ let mappaAperta = false, apriMappa = null, chiudiMappa = null, avanzaMappa = nul
       return [nodo("p", "passo", creo.testo), barra, nodo("p", "sotto", "Puoi chiudere la mappa e usare Soki: le tue domande passano davanti."), bottone("nuovo", "Annulla", () => api.mappa_annulla())];
     }
     if (!pagine) return [nodo("p", "sotto", "In questo corso non ci sono slide.")];
-    const minuti = Math.max(1, Math.round(pagine / 85)), pezzi = [];
+    const minuti = Math.max(1, Math.round(pagine / 85 + mute / 9)), pezzi = [];
     if (creo && creo.corso === corso) pezzi.push(nodo("div", "guaio", creo.errore));
     pezzi.push(nodo("p", "sotto", `Questo corso non ha ancora una mappa. Soki può leggere le ${pagine} slide e dividerle in argomenti: ci mette circa ${minuti === 1 ? "un minuto" : `${minuti} minuti`}. Poi la correggi tu.`),
       bottone("via", creo && creo.corso === corso ? "Riprova" : "Crea la mappa", async (e) => { e.target.disabled = true; if (!await api.mappa_crea(corso)) carica(corso); }));
@@ -317,6 +317,7 @@ let mappaAperta = false, apriMappa = null, chiudiMappa = null, avanzaMappa = nul
     qui = d && d.qui;
     creo = d && d.creo;
     pagine = d ? d.pagine : 0;
+    mute = d ? d.mute : 0;
     m = null;
     mod = null;
     passi = [];

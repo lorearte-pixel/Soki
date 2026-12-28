@@ -1,4 +1,5 @@
 """Il PDF aperto nel browser: quale file, a che pagina, e quali altre pagine del corso c'entrano. Tutto in locale."""
+import hashlib
 import math
 import re
 import threading
@@ -11,12 +12,14 @@ from urllib.request import url2pathname
 
 import pypdfium2
 
+from . import memoria
 from .windows import png
 
 LIBRERIE = "C:/Windows/Microsoft.NET/Framework64/v4.0.30319/WPF"
 LATO = 1500  # pixel del lato lungo quando una pagina diventa immagine
 VICINI = 30  # oltre questo numero di PDF la cartella di quello aperto non è quella di un corso
 MASSIMO = 500  # PDF della cartella scelta
+POCO = 60  # caratteri: una pagina con meno testo è una scansione, una figura o un titolo
 GENERICHE = {"downloads", "download", "desktop", "documents", "documenti", "onedrive", "temp", "tmp"}
 COMUNI = set("""alla alle allo anche come con cosa cui dal dalla dalle dei del della delle dello dove due era essere fare gli hanno
 nel nella nelle non ogni per perche piu puo quale quali quando quella quello questa questo qui sia sono sua sul sulla suo tra
@@ -109,9 +112,20 @@ def parole(testo):
 class Pagina:
     def __init__(self, documento, numero, testo):
         self.documento, self.numero, self.testo = documento, numero, pulisci(testo)
-        self.conta = Counter(parole(self.testo))
-        self.lunga = sum(self.conta.values())
         self.superata = False  # le slide che si compongono a passi: conta solo l'ultima
+        self.leggila(None)
+
+    def leggila(self, letto):
+        """`letto` è ciò che il modello ha trascritto dall'immagine ("" se la pagina è bianca), None se non l'ha ancora guardata.
+        `testo` resta quello del PDF: è da lì che si riconosce la pagina."""
+        self.letto, self.contenuto = letto, letto or self.testo
+        self.conta = Counter(parole(self.contenuto))
+        self.lunga = sum(self.conta.values())
+
+    @property
+    def muta(self):
+        """Vero se il testo del PDF non basta e il modello non l'ha ancora trascritta."""
+        return self.letto is None and len(self.testo) < POCO
 
 
 class Documento:
@@ -120,6 +134,16 @@ class Documento:
     def __init__(self, file, nome, materia):
         self.file, self.nome, self.materia = file, nome, materia
         self.pagine = [Pagina(self, i, t) for i, t in enumerate(leggi(file), 1)]
+        self.impronta = None  # serve solo se ci sono pagine da trascrivere
+        mute = [p for p in self.pagine if p.muta]
+        if mute:
+            self.impronta = hashlib.sha256(file.read_bytes()).hexdigest()[:24]
+            lette = memoria.lette(self.impronta)
+            for p in mute:
+                p.leggila(lette.get(str(p.numero)))
+        self.confronta()
+
+    def confronta(self):
         for a, b in zip(self.pagine, self.pagine[1:]):
             a.superata = contenuta(a, b)
 
@@ -132,10 +156,10 @@ def contenuta(prima, dopo):
 def senza_piede(documento):
     """Il testo delle pagine senza la riga ripetuta in fondo: il suo numero non è quello del PDF e il modello lo citerebbe."""
     def ultima(p):
-        return re.sub(r"\d+", "#", p.testo.rsplit("\n", 1)[-1])
-    pagine = [p for p in documento.pagine if p.testo]
+        return re.sub(r"\d+", "#", p.contenuto.rsplit("\n", 1)[-1])
+    pagine = [p for p in documento.pagine if p.contenuto]
     ripetute = {r for r, n in Counter(map(ultima, pagine)).items() if n >= max(3, len(pagine) / 2)}
-    return {p.numero: p.testo.rpartition("\n")[0] if ultima(p) in ripetute else p.testo for p in pagine}
+    return {p.numero: p.contenuto.rpartition("\n")[0] if ultima(p) in ripetute else p.contenuto for p in pagine}
 
 
 def dedicata(file):
@@ -204,10 +228,7 @@ class Archivio:
             if da_leggere or nuovi.keys() != self.letti.keys():
                 self.letti = nuovi
                 self.documenti = [d for _, d in nuovi.values()]
-                pagine = [p for d in self.documenti for p in d.pagine]
-                presenze = Counter(p for pagina in pagine for p in pagina.conta)
-                self.peso = {p: math.log(1 + (len(pagine) - n + 0.5) / (n + 0.5)) for p, n in presenze.items()}
-                self.media = max(1, sum(p.lunga for p in pagine) / max(1, len(pagine)))
+                self._pesa()
             if not aperto:
                 return None
             qui = nuovi[aperto][1]
@@ -216,15 +237,29 @@ class Archivio:
                             and [p.testo for p in d.pagine] == [p.testo for p in qui.pagine]), qui)
             return qui
 
+    def _pesa(self):
+        """Quanto è rara ogni parola: una rara dice di più."""
+        pagine = [p for d in self.documenti for p in d.pagine]
+        presenze = Counter(p for pagina in pagine for p in pagina.conta)
+        self.peso = {p: math.log(1 + (len(pagine) - n + 0.5) / (n + 0.5)) for p, n in presenze.items()}
+        self.media = max(1, sum(p.lunga for p in pagine) / max(1, len(pagine)))
+
+    def registra(self, pagina, letto):
+        """Una pagina senza testo è stata trascritta: da adesso si trova."""
+        with self.blocco:
+            pagina.leggila(letto)
+            pagina.documento.confronta()
+            self._pesa()
+
     def riassunto(self):
         """Che cosa c'è nella cartella, in una frase."""
         conta = Counter(d.materia for d in self.documenti if not d.materia.startswith("fuori:"))
         frase = ", ".join(f"{m}: {n} PDF" for m, n in conta.items()) or "nessun PDF: aggiungine quando vuoi"
-        muti = [d.nome for d in self.documenti if not any(p.lunga for p in d.pagine)]
+        mute = sum(p.muta for d in self.documenti for p in d.pagine)
         if self.tagliata:
             frase += f". Uso solo i primi {MASSIMO}"
-        if muti:
-            frase += f". Senza testo, quindi non ricercabili: {', '.join(muti[:3])}" + (" e altri" if len(muti) > 3 else "")
+        if mute:
+            frase += f". {mute} pagine senza testo: le leggo quando non mi chiedi niente" if mute > 1 else ". Una pagina senza testo: la leggo quando non mi chiedi niente"
         if self.illeggibili:
             frase += f". Non leggibili: {', '.join(self.illeggibili[:3])}" + (" e altri" if len(self.illeggibili) > 3 else "")
         return frase + "."
@@ -243,13 +278,13 @@ class Archivio:
         """Le pagine utili a una domanda. Con una pagina aperta: quelle intorno, le più vicine del corso e, solo se rispondono
         meglio, quelle di altri corsi. Senza, le migliori di tutto l'archivio."""
         chieste = Counter(set(parole(domanda)))
-        visti, utili = {qui.testo} if qui else set(), []
+        visti, utili = {qui.contenuto} if qui else set(), []
         for p in (p for d in self.documenti for p in d.pagine):
-            if p.superata or not p.lunga or p is qui or p.testo in visti:
+            if p.superata or not p.lunga or p is qui or p.contenuto in visti:
                 continue  # lo stesso PDF in due cartelle non deve occupare due posti
             if qui and p.documento is qui.documento and (contenuta(p, qui) or contenuta(qui, p)):
                 continue
-            visti.add(p.testo)
+            visti.add(p.contenuto)
             utili.append(p)
 
         def migliori(pagine, cercate, quante):
@@ -314,7 +349,7 @@ def materiale(pagine, documenti, massimo):
         if posto > 25:
             continue
         sigla = (f"{chr(65 + posto)} " if posto else "") + f"p. {p.numero}"
-        blocco = f"[{sigla}]" + (f" (dal file {d.nome})" if posto else "") + f"\n{p.testo[:1800]}"
+        blocco = f"[{sigla}]" + (f" (dal file {d.nome})" if posto else "") + (" (letta da un'immagine: può avere errori)" if p.letto else "") + f"\n{p.contenuto[:1800]}"
         if lungo + len(blocco) > massimo:
             continue
         if nuovo:

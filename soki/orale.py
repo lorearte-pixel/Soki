@@ -160,8 +160,8 @@ def cerca(archivio, corso, testo, quante=8):
     for d in archivio.documenti:
         if d.materia == corso and not e_raccolta(d):
             for p in d.pagine:
-                if p.lunga and not p.superata and p.testo not in viste:
-                    viste.add(p.testo)
+                if p.lunga and not p.superata and p.contenuto not in viste:
+                    viste.add(p.contenuto)
                     utili.append((archivio._punti(p, cercate), p))
     return [p for n, p in sorted(utili, key=lambda x: -x[0])[:quante] if n > 0]
 
@@ -169,7 +169,7 @@ def cerca(archivio, corso, testo, quante=8):
 def in_testo(pagine, documenti):
     """Le slide da dare al modello: (testo, {sigla: pagina})."""
     pulite = {id(d): senza_piede(d) for d in {id(p.documento): p.documento for p in pagine}.values()}
-    leggere = [SimpleNamespace(documento=p.documento, numero=p.numero, testo=pulite[id(p.documento)][p.numero]) for p in pagine]
+    leggere = [SimpleNamespace(documento=p.documento, numero=p.numero, letto=p.letto, contenuto=pulite[id(p.documento)][p.numero]) for p in pagine]
     testo, sigle = materiale(leggere, documenti, 9000)
     per_sigla = {}
     for p in pagine:

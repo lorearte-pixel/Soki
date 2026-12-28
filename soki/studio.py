@@ -277,8 +277,9 @@ class Studio:
         guardato = next((d.materia for d in documenti if qui and d.nome == qui[0]), None)
         if corso not in corsi:
             corso = guardato or next((c for c in corsi if mappa.pronta(c)), corsi[0] if corsi else None)
+        slide = [d for d in documenti if d.materia == corso and not e_raccolta(d)]
         return {"corsi": corsi, "corso": corso, "qui": qui, "mappa": mappa.apri(corso, documenti) if corso else None,
-                "pagine": sum(len(d.pagine) for d in documenti if d.materia == corso and not e_raccolta(d))}
+                "pagine": sum(len(d.pagine) for d in slide), "mute": sum(p.muta for d in slide for p in d.pagine)}
 
     def qui(self):
         """[nome, pagina] della slide davanti, se è di un PDF della cartella."""

@@ -2,6 +2,7 @@
 import base64
 import http.client
 import json
+import math
 import re
 import struct
 import subprocess
@@ -145,6 +146,7 @@ class Motore:
         self.voluto, self.finito, self.sistema = False, False, SISTEMA  # voluto: dopo una pausa va riacceso da solo
         self.blocco = threading.RLock()
         self.urgenti, self.conta, self.di_fondo = 0, threading.Lock(), None  # di_fondo: l'Event che ferma il lavoro che nessuno aspetta
+        self.ultima = -math.inf  # quando si è finito di rispondere a qualcuno che aspettava
         self.cartella = tempfile.TemporaryDirectory(prefix="soki-", ignore_cleanup_errors=True)
         threading.Thread(target=self._sorveglia, daemon=True).start()
 
@@ -159,6 +161,7 @@ class Motore:
             with self.blocco:
                 yield
         finally:
+            self.ultima = time.monotonic()
             with self.conta:
                 self.urgenti -= 1
 

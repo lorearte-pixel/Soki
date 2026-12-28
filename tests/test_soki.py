@@ -13,7 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from soki import apri, config, conti, mappa, memoria, orale, ripasso, traccia
+from soki import apri, config, conti, mappa, memoria, orale, ripasso, scansioni, traccia
 from soki.app import App, Ponte
 from soki.corso import Archivio, materiale, parole, percorso, posizione, pulisci
 from soki.dialogo import COPIA, RISPIEGA, Dialogo, contenuto, immagine_url
@@ -366,6 +366,11 @@ class Soki(unittest.TestCase):
         return Archivio(Path(radice))
 
     def setUp(self):
+        vera = tempfile.TemporaryDirectory()  # nessun test deve toccare la memoria vera
+        self.addCleanup(vera.cleanup)
+        a_parte = patch.object(memoria, "MEMORIA", Path(vera.name, "memoria"))
+        a_parte.start()
+        self.addCleanup(a_parte.stop)
         finta = patch("soki.corso.leggi", side_effect=lambda f: f.read_text(encoding="utf-8").split("\f"))
         finta.start()
         self.addCleanup(finta.stop)
@@ -666,7 +671,7 @@ class Soki(unittest.TestCase):
             a.aggiorna()
         self.assertIsNot(a.documenti, letto)
         self.assertIn(primo, a.documenti)  # ciò che non è cambiato non viene riletto
-        self.assertEqual(a.riassunto(), "Analisi: 1 PDF, Controlli: 1 PDF. Non leggibili: Analisi/rotto.pdf.")
+        self.assertEqual(a.riassunto(), "Analisi: 1 PDF, Controlli: 1 PDF. 2 pagine senza testo: le leggo quando non mi chiedi niente. Non leggibili: Analisi/rotto.pdf.")
         (self.radice / "Analisi" / "rotto.pdf").unlink()
         (self.radice / "Controlli" / "uno.pdf").unlink()
         a.aggiorna()
@@ -676,6 +681,83 @@ class Soki(unittest.TestCase):
         copia.mkdir()
         (copia / "due.pdf").write_text("Serie Fourier", encoding="utf-8")
         self.assertEqual(a.aggiorna(copia / "due.pdf").nome, "Analisi/due.pdf")
+
+    def lettore(self, risposta, **cartelle):
+        """Un Lettore su una cartella finta. `risposta(ferma)` fa le veci del modello."""
+        a = self.archivio(self.radice, **cartelle)
+        a.aggiorna()
+        motore = SimpleNamespace(server=SimpleNamespace(nostro=True), ultima=float("-inf"), chieste=0)
+
+        def decidi(domanda, ferma, sistema, fondo):
+            self.assertTrue(fondo)
+            motore.chieste += 1
+            return risposta(ferma)
+        motore.decidi = decidi
+        detti = []
+        return scansioni.Lettore(motore, SimpleNamespace(archivio=a, davanti=None), avvisa=detti.append, smesso=lambda: detti.append("smesso")), a, motore, detti
+
+    def test_scansioni_lette_una_volta_e_poi_trovate(self):
+        lungo = "Il margine di fase misura quanto ritardo sopporta un anello prima di diventare instabile"
+        with patch("soki.scansioni.immagine", return_value=png(1, 1, bytes(4))):
+            l, a, motore, detti = self.lettore(lambda ferma: "Luogo delle radici\nFigura: asintoti del luogo", Controlli={"slide.pdf": [lungo, "Titolo"]})
+            self.assertEqual(a.collegate(None, "asintoti"), [])
+            self.assertEqual([p.numero for p in l.mancano()], [2])  # quella con il testo non serve guardarla
+            l.passo()
+            self.assertTrue(l.impegnato)
+            l.passo()
+            self.assertEqual((l.impegnato, motore.chieste, detti), (False, 1, ["smesso", "Ho letto una pagina senza testo: ora la trovo con la ricerca."]))
+            trovata = a.collegate(None, "asintoti")[0]
+            self.assertEqual((trovata.numero, trovata.testo), (2, "Titolo"))  # la pagina si riconosce ancora dal testo del PDF
+            self.assertIn("(letta da un'immagine: può avere errori)\nLuogo delle radici", materiale([trovata], [], 5000)[0])
+            nuovo = Archivio(self.radice)  # al prossimo avvio è già letta
+            nuovo.aggiorna()
+            self.assertEqual(len(nuovo.collegate(None, "asintoti")), 1)
+            self.assertNotIn("senza testo", nuovo.riassunto())
+
+    def test_scansioni_quando_si_puo(self):
+        def interrotta(ferma):
+            ferma.set()
+            return "a met"
+        with patch("soki.scansioni.immagine", return_value=png(1, 1, bytes(4))):
+            l, a, motore, detti = self.lettore(interrotta, Analisi={"a.pdf": ["Uno"]}, Reti={"b.pdf": ["Due"]})
+            l.passo()
+            self.assertEqual((motore.chieste, len(l.mancano())), (1, 2))  # interrotta da una domanda: resta da leggere
+            l.studio.davanti = (self.radice / "Reti" / "b.pdf", 1)
+            self.assertEqual([p.documento.materia for p in l.mancano()], ["Reti", "Analisi"])
+            motore.ultima = time.monotonic()  # si è appena risposto: il modello deve ricordarsi la slide
+            l.passo()
+            self.assertEqual((motore.chieste, l.impegnato), (1, False))
+            motore.ultima, motore.server.nostro = float("-inf"), False  # programma esterno: solo se lo si chiede
+            l.passo()
+            self.assertEqual(motore.chieste, 1)
+            l.atteso = "Analisi"
+            self.assertEqual(l.mancano()[0].documento.materia, "Analisi")
+            l.passo()
+            self.assertEqual(motore.chieste, 2)
+
+    def test_scansioni_errori_e_pagine_bianche(self):
+        with patch("soki.scansioni.immagine", return_value=png(1, 1, bytes(4))):
+            l, a, motore, detti = self.lettore(lambda ferma: 1 / 0, Reti={"b.pdf": ["Uno", "Due", "Tre", "Quattro", "Cinque"]})
+            for _ in range(6):
+                l.passo()
+            self.assertEqual((motore.chieste, l.mancano()), (3, []))  # dopo tre errori di fila smette
+            l, a, motore, detti = self.lettore(lambda ferma: "VUOTA", Vuoti={"c.pdf": [""]})
+            l.studio.archivio.documenti = [d for d in a.documenti if d.materia == "Vuoti"]
+            l.passo()
+            self.assertEqual((l.mancano(), a.collegate(None, "vuota")), ([], []))
+        self.assertEqual(scansioni.ripulita("```latex\nCiao\n```"), "Ciao")
+        self.assertEqual(scansioni.ripulita("Inizio\n" + "a a\n" * 50 + "fine"), "Inizio\na a\nfine")
+
+    def test_mappa_nuova_aspetta_le_scansioni(self):
+        eventi, giri = [], [["p1", "p2"], ["p1", "p2"], ["p2"], []]
+        lettore = SimpleNamespace(atteso=None, mancano=lambda corso: [SimpleNamespace(documento="d") for _ in giri.pop(0)])
+        t = traccia.Traccia(None, None, eventi.append, lettore)
+        t._aspetta_scansioni("Reti", ["d"])
+        self.assertEqual([e["testo"] for e in eventi], ["Leggo le pagine senza testo (1 di 2)…", "Leggo le pagine senza testo (2 di 2)…"])
+        self.assertIsNone(lettore.atteso)
+        giri[:], t.annullata = [["p1"]], True
+        with self.assertRaises(traccia.Annullato):
+            t._aspetta_scansioni("Reti", ["d"])
 
     def test_quali_domande_possono_essere_richieste_di_aprire(self):
         for si in ("apri la lezione 3", "Aprimi il pdf sulla stabilità", "puoi aprirmi reti 7?", "Mi riapri le slide di prima?", "aprimelo",
@@ -839,7 +921,7 @@ class Soki(unittest.TestCase):
         self.archivio(self.radice, Controlli={"c.pdf": ["Poli"]})
         with patch("soki.studio.memoria.impostazioni", lambda **k: {"cartella": str(self.radice)}):
             studio = Studio(lambda *a: None)
-            self.assertEqual(studio.mappa(), {"corsi": ["Controlli", "Reti"], "corso": "Controlli", "qui": None, "mappa": None, "pagine": 1})
+            self.assertEqual(studio.mappa(), {"corsi": ["Controlli", "Reti"], "corso": "Controlli", "qui": None, "mappa": None, "pagine": 1, "mute": 1})
             mappa.crea("Reti", a.documenti, [], [])
             self.assertEqual(studio.mappa()["corso"], "Reti")  # se non si guarda niente, un corso che la mappa ce l'ha
             studio.davanti = self.radice / "Controlli" / "c.pdf", 1

@@ -5,6 +5,7 @@ import json
 import math
 import re
 import threading
+import time
 
 from . import mappa
 from .corso import senza_piede
@@ -216,8 +217,8 @@ def _fuori(divisi):
 class Traccia:
     """Un corso per volta. `stato` è ciò che la pagina mostra: {"corso", "testo", "fatto"}, oppure {"corso", "errore"}."""
 
-    def __init__(self, motore, studio, invia):
-        self.motore, self.studio, self.invia = motore, studio, invia
+    def __init__(self, motore, studio, invia, lettore=None):
+        self.motore, self.studio, self.invia, self.lettore = motore, studio, invia, lettore
         self.stato, self.ferma, self.annullata, self.lavoro = None, threading.Event(), False, None
         self.divisi = {}  # i PDF già divisi: se qualcosa va storto non si ricomincia da capo
 
@@ -267,6 +268,7 @@ class Traccia:
             self.motore.prepara()
             if not self.motore.server and not self.motore.voluto:  # durante una pausa invece si riaccende da solo
                 raise Occupato("Il modello non si accende: il motivo è scritto qui sotto.")
+        self._aspetta_scansioni(corso, documenti)
         self._avanza(corso, "Guardo quali file sono lezioni…", 0.01)
         documenti = lezioni(self._chiama, corso, documenti)
         pagine, lette, divisi = sum(len(d.pagine) for d in documenti), 0, []
@@ -283,6 +285,23 @@ class Traccia:
         argomenti, fuori = raccogli(self._chiama, corso, divisi, lambda i: self._avanza(corso, "Raccolgo le parti in argomenti…", 0.8 + 0.19 * i / len(divisi)))
         usati = {d.nome for d, _ in divisi}
         mappa.crea(corso, tutti, argomenti, fuori, [d.nome for d in tutti if d.nome not in usati])
+
+    def _aspetta_scansioni(self, corso, documenti):
+        """Le pagine senza testo le trascrive il Lettore, che intanto dà la precedenza a questo corso."""
+        if not self.lettore:
+            return
+        self.lettore.atteso, tutte, prima = corso, None, None
+        try:
+            while mancano := sum(p.documento in documenti for p in self.lettore.mancano(corso)):
+                if self.annullata:
+                    raise Annullato
+                tutte = tutte or mancano
+                if mancano != prima:
+                    self._avanza(corso, f"Leggo le pagine senza testo ({tutte - mancano + 1} di {tutte})…", 0)
+                    prima = mancano
+                time.sleep(0.2)
+        finally:
+            self.lettore.atteso = None
 
     def _chiama(self, testo, formato, tetto):
         """Una risposta del modello. Se intanto arriva una domanda dello studente, la richiesta si ferma e poi si rifà."""

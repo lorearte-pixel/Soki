@@ -48,14 +48,14 @@ def richiesta(archivio, domanda, aperto=None, ultima=None):
     scelti = sorted(archivio.documenti, key=vicino, reverse=True)[:QUANTI]
     righe, documenti, lungo = [], [], 0
     for d in [d for d in archivio.documenti if d in scelti]:
-        inizio = d.pagine[0].testo.replace("\n", " ")[:70] if d.pagine else ""
+        inizio = d.pagine[0].contenuto.replace("\n", " ")[:70] if d.pagine else ""
         riga = f"- {d.nome} ({len(d.pagine)} pagine)" + (f": {inizio}" if inizio else "")
         if lungo + len(riga) <= LUNGO:
             righe.append(riga)
             documenti.append(d)
             lungo += len(riga)
     testo = "PDF\n" + "\n".join(righe)
-    trovate = [f"[{p.documento.nome}, pagina {p.numero}] {p.testo[:250]}" for p in pagine if p.documento in documenti]
+    trovate = [f"[{p.documento.nome}, pagina {p.numero}] {p.contenuto[:250]}" for p in pagine if p.documento in documenti]
     if trovate:
         testo += "\n\nPAGINE CHE NE PARLANO\n" + "\n\n".join(trovate)
     if aperto:

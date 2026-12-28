@@ -20,6 +20,7 @@ from .config import RADICE
 from .dialogo import COPIA, RISPIEGA, Dialogo, immagine_url
 from .motore import SISTEMA, Motore
 from .orale import Orale
+from .scansioni import Lettore
 from .studio import LARGO, SPAZIO, PEZZO, PRONTE as PRONTE_STUDIO, SISTEMA as SISTEMA_STUDIO, Studio
 from .traccia import Traccia
 from .windows import (TastiRapidi, accanto, area_di_lavoro, cattura, coordinate_vere, finestra_attiva, in_primo_piano, inizio_pagina,
@@ -222,7 +223,8 @@ class App:
         self.pannello.dialogo = Dialogo(self.motore, self.pannello.invia, SISTEMA_STUDIO, PRONTE_STUDIO,
                                         lambda d: self.studio.guarda(self.pannello.dialogo, d), negli_appunti, self.studio.concluso, self.studio.contati, self._apre, self._riprende)
         self.orale = Orale(self.motore, self.studio, lambda dato: self.pannello.invia("orale", dato))
-        self.traccia = Traccia(self.motore, self.studio, lambda dato: self.pannello.invia("mappa", dato))
+        self.lettore = Lettore(self.motore, self.studio, self._libero, lambda testo: self.pannello.invia("stato", testo), self._scorda)
+        self.traccia = Traccia(self.motore, self.studio, lambda dato: self.pannello.invia("mappa", dato), self.lettore)
         self.pannello.web.events.closed += self.esci
         self.ritaglio.web.events.closing += self._nascondi_cattura
 
@@ -236,6 +238,7 @@ class App:
         self.avvisa("Apri una slide e chiedi. Ctrl+Alt+S: torna qui. Ctrl+Alt+P: pezzo di slide." if not presi
                     else f"{' e '.join(presi)} già in uso (il programma è forse già aperto): usa i pulsanti.")
         self.seguace.start()
+        threading.Thread(target=self.lettore.lavora, args=(self.fine,), daemon=True).start()
         self.lavori.put(self._colloca)
         self.lavori.put(self.studio.conta_ripasso)
         self.lavori.put(self.studio.prepara_cartella)
@@ -256,12 +259,22 @@ class App:
                     if self.studio.segui():
                         self.lavori.put(lambda: self.studio.mostra(self.pannello.dialogo))
                     ora = (self.motore.server, self.studio.davanti)  # con il modello riacceso si rilegge
-                    if all(ora) and ora == prima and ora != self.letta and not (lettore and lettore.is_alive()) and not self.orale.impegnato and not self.traccia.impegnato:
+                    if all(ora) and ora == prima and ora != self.letta and not (lettore and lettore.is_alive()) and self._niente_di_fondo():
                         lettore = threading.Thread(target=self._anticipa, args=(ora,), daemon=True)
                         lettore.start()
                     prima = ora
                 except Exception:  # PDF chiuso o spostato: si riprova al giro dopo
                     pass
+
+    def _niente_di_fondo(self):
+        return not (self.orale.impegnato or self.traccia.impegnato or self.lettore.impegnato)
+
+    def _libero(self):
+        """Vero se si possono leggere le pagine senza testo senza rallentare nessuno."""
+        return not (self.orale.impegnato or self.traccia.impegnato or self.pannello.dialogo.occupata or self.ritaglio.dialogo.occupata)
+
+    def _scorda(self):
+        self.letta = None  # il modello ha messo da parte la slide: va riletta
 
     def _anticipa(self, ora):
         try:
@@ -402,6 +415,7 @@ class App:
     def esci(self):
         self.uscendo = True
         self.fine.set()
+        self.lettore.ferma.set()
         for f in (self.ritaglio, self.pannello):
             f.dialogo.ferma.set()
             f.dialogo.verifica.set()

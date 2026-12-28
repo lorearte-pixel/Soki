@@ -66,8 +66,8 @@ in "Da assegnare". Le raccolte di domande restano fuori, ma si possono aggiunger
 
 Se un corso non ha ancora una mappa, "Crea la mappa" la fa fare a Soki: legge i PDF, li divide in parti e le raccoglie in argomenti. Ci
 mette circa un minuto ogni 90 slide. Intanto puoi chiudere la mappa e fare domande: passano davanti. **È un punto di partenza da
-correggere**: qualche parte può essere troppo grande o cominciare una slide prima o dopo. Lascia fuori temi d'esame e progetti, e non vede
-le pagine senza testo, come le scansioni. Se un corso ha già una mappa, non la rifà.
+correggere**: qualche parte può essere troppo grande o cominciare una slide prima o dopo. Lascia fuori temi d'esame e progetti. Se ci sono
+pagine senza testo prima le trascrive, e ci mette di più. Se un corso ha già una mappa, non la rifà.
 
 ### Simula l'orale
 
@@ -105,7 +105,17 @@ fondo c'è "Cambia cartella".
   scritta; i pulsanti usano solo il corso del PDF aperto.
 - Si può chiedere anche senza slide, per esempio "dove si parla della forma di Jordan?".
 - La ricerca è per parole e dà al modello circa otto pagine per domanda. Se non trova qualcosa, prova con i termini delle slide.
-- Al massimo 500 PDF. Le scansioni, senza testo, si vedono quando ci sei sopra ma non si trovano con la ricerca.
+- Al massimo 500 PDF.
+
+### Scansioni, appunti a mano e figure
+
+Le pagine senza testo, o con il solo titolo sopra una figura, Soki le trascrive da solo, così poi la ricerca le trova. Lo fa una volta
+sola, in circa 7 secondi a pagina (di più se è fitta), quando il modello è acceso e non chiedi niente da un minuto; se arriva una domanda le lascia il posto.
+Comincia dal PDF che hai aperto, e quando ha finito lo dice. Mentre legge, la prima risposta su una slide può tardare un paio di secondi in più.
+
+**La trascrizione può avere errori**, soprattutto con la scrittura a mano e le formule: se Soki cita una di queste pagine, aprila. I PDF
+non vengono modificati: le trascrizioni stanno in `memoria/`. Se un PDF cambia, le sue pagine si rileggono. Con un programma esterno
+(`indirizzo`) Soki trascrive solo quando crei una mappa, per non mandargli niente che non hai chiesto.
 
 ### Aprire un PDF
 
@@ -184,6 +194,7 @@ Provato con Qwen4 35B, una scheda da 12 GB e 32 GB di RAM: usa circa 18 GB di RA
 | `orale.py` | Simula l'orale: raccolte, domande, rincalzi e giudizi |
 | `dialogo.py` | Domande e risposte, in comune tra le due finestre |
 | `motore.py` | Richieste al modello e risposte |
+| `scansioni.py` | Trascrive le pagine senza testo |
 | `schema.py` | La forma delle risposte in JSON |
 | `server.py`, `config.py` | Dove gira il modello (acceso da Soki o da altri) e impostazioni |
 | `windows.py`, `velo.py` | Cattura dello schermo e scelta del rettangolo |

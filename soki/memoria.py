@@ -50,6 +50,18 @@ def dimentica(chiave):
     (MEMORIA / f"{chiave}.json").unlink(missing_ok=True)
 
 
+def lette(impronta):
+    """Le pagine di un PDF trascritte dal modello: {"12": testo}. L'impronta è del file, così un PDF cambiato si rilegge."""
+    return leggi_dati(MEMORIA / f"lette-{impronta}.json", {}).get("pagine", {})
+
+
+def aggiungi_letta(impronta, nome, numero, testo):
+    with _scrive:
+        pagine = {**lette(impronta), str(numero): testo}
+        salva_dati(MEMORIA / f"lette-{impronta}.json", {"file": nome, "pagine": pagine})
+    return pagine
+
+
 def impostazioni(**nuove):
     """Legge le impostazioni; con argomenti, le cambia."""
     dove = MEMORIA / "impostazioni.json"
