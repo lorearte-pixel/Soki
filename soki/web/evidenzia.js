@@ -1,6 +1,6 @@
 // Evidenziare un pezzo di una risposta: "Rispiega" lo fa rispiegare subito, "Rispondi" lo cita nella prossima domanda.
 "use strict";
-let scelta = null, cita = null, rispiega = "";  // il pezzo evidenziato e quello citato: {testo, zona}
+let scelta = null, cita = null, rispiega = "";  // il pezzo evidenziato e quello citato: {testo, zona, voce}
 
 // Il testo di una risposta come lo legge il modello, con il LaTeX delle formule, e il posto nella pagina di ogni pezzo.
 function mappa(dove) {
@@ -55,6 +55,7 @@ function guardaSelezione() {
   const r = s.getRangeAt(0), c = r.commonAncestorContainer, dove = (c.nodeType === 3 ? c.parentElement : c).closest("#testo .risposta");
   scelta = dove && pezzoScelto(dove, r);
   if (!scelta) { nascondiBarretta(); return; }
+  scelta.voce = dove.nextElementSibling?.querySelector("[data-voce]")?.dataset.voce || "";
   s.removeAllRanges();
   s.addRange(scelta.zona.cloneRange());
   const b = $("barretta"), q = scelta.zona.getBoundingClientRect(), t = $("testo").getBoundingClientRect(), sopra = q.top - b.offsetHeight - 8;
@@ -108,6 +109,6 @@ function preparaEvidenzia() {
   window.addEventListener("resize", nascondiBarretta);
   b.onpointerdown = b.onmousedown = (e) => e.preventDefault();  // premendola la selezione resta
   $("rispondi").onclick = () => { citaPezzo(scelta); getSelection().removeAllRanges(); $("campo").focus(); };
-  $("rispiega").onclick = () => { getSelection().removeAllRanges(); api.chiedi(rispiega, false, $("meglio").checked, false, scelta.testo); };
+  $("rispiega").onclick = () => { getSelection().removeAllRanges(); api.chiedi(rispiega, false, $("meglio").checked, false, scelta.testo, scelta.voce); };
   $("lascia").onclick = () => { citaPezzo(null); $("campo").focus(); };
 }

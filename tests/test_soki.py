@@ -18,7 +18,7 @@ from soki.app import App, Ponte
 from soki.corso import Archivio, materiale, parole, percorso, posizione, pulisci
 from soki.dialogo import COPIA, RISPIEGA, Dialogo, contenuto, immagine_url
 from soki.motore import SISTEMA, Motore, Occupato, accorcia, corpo, limite, pezzi, senza_cinese, separa
-from soki.studio import Studio, altra_slide
+from soki.studio import Studio, altra_slide, da_rileggere
 from soki.server import Server
 from soki.velo import rettangolo
 from soki.windows import accanto, campione, png
@@ -254,7 +254,7 @@ class Soki(unittest.TestCase):
         self.assertEqual([r for _, r in visti], ["veloce", "a_fondo"])
         self.assertEqual(visti[0][0][2]["content"], "Trascrivi")
         self.assertEqual(visti[1][0][:3], visti[0][0])
-        self.assertIn(("domanda", {"testo": COPIA, "ritaglio": None, "citazione": ""}), eventi)
+        self.assertIn(("domanda", {"testo": COPIA, "ritaglio": None, "citazione": "", "pagina": None}), eventi)
         self.assertEqual([(v["domanda"], v["risposta"]) for v in d.voci], [(COPIA, "risposta"), ("e poi?", "risposta")])
         chiedi(RISPIEGA, False, False, None, "un pezzo $x$")
         ultima = visti[-1][0][-1]["content"]
@@ -324,11 +324,11 @@ class Soki(unittest.TestCase):
                 "fonti": {"documenti": ["a b.pdf", "due.pdf"], "sigle": ["p. 2", "B p. 3"]},
                 "conti": [{"cosa": "somma", "torna": False, "scritto": "3", "giusto": "2"}, {"cosa": "altro", "torna": True, "scritto": "1", "giusto": "1"}]}
         with tempfile.TemporaryDirectory() as t, patch.object(memoria, "MEMORIA", Path(t, "m")), patch.object(memoria, "APPUNTI", Path(t, "a")):
-            chiave = memoria.impronta("A.pdf", 2, "testo")
-            self.assertEqual(chiave, memoria.impronta("a.PDF", 2, "testo"))
-            self.assertNotEqual(chiave, memoria.impronta("a.pdf", 2, "altro corso"))
+            chiave = memoria.chiave("A.pdf", ["", "testo"])
+            self.assertEqual(chiave, memoria.chiave("a.PDF", ["", "testo", "una pagina in più"]))
+            self.assertNotEqual(chiave, memoria.chiave("a.pdf", ["altro corso"]))
             self.assertEqual(memoria.leggi(chiave), [])
-            memoria.scrivi(chiave, "a.pdf", 2, [voce])
+            memoria.scrivi(chiave, "a.pdf", [voce])
             self.assertEqual(memoria.leggi(chiave), [voce])
             memoria.dimentica(chiave)
             self.assertEqual(memoria.leggi(chiave), [])
@@ -344,6 +344,36 @@ class Soki(unittest.TestCase):
             self.assertNotIn("altro", testo)
             self.assertTrue(Path(t, "a", "immagini", "a1.png").exists())
             self.assertNotIn("@", memoria.pagina_appunti("Corso").read_text(encoding="utf-8").replace("@media", ""))
+
+    def test_conversazioni_per_pagina_unite_in_quella_del_pdf(self):
+        def voce(n):
+            return {"id": f"{n:x}", "domanda": f"d{n}", "risposta": "r", "fonti": {"documenti": ["a.pdf"], "sigle": []}}
+        testi = ["uno", "due", "tre"]
+        for numero, voci in ((3, [voce(9), voce(16)]), (1, [voce(12)])):
+            memoria.salva_dati(memoria.MEMORIA / f"{memoria.impronta('a.pdf', numero, testi[numero - 1])}.json", {"file": "a.pdf", "pagina": numero, "voci": voci})
+        altro = memoria.MEMORIA / f"{memoria.impronta('a.pdf', 1, 'altro corso')}.json"
+        memoria.salva_dati(altro, {"voci": [voce(1)]})
+        chiave = memoria.chiave("a.pdf", testi)
+        for _ in range(2):  # rifarlo non cambia niente
+            memoria.unisci(chiave, "a.pdf", testi)
+            self.assertEqual([(v["domanda"], v["pagina"]) for v in memoria.leggi(chiave)], [("d9", 3), ("d12", 1), ("d16", 3)])
+        self.assertEqual(len(list((memoria.MEMORIA / "per-pagina").iterdir())), 2)  # gli originali restano
+        self.assertTrue(altro.exists())
+
+    def test_scambi_da_rileggere(self):
+        def voce(n, pagina, risposta="r", documenti=("a.pdf",), sigle=()):
+            return {"id": str(n), "domanda": f"d{n}", "pagina": pagina, "risposta": risposta, "fonti": {"documenti": list(documenti), "sigle": list(sigle)}}
+        voci = [voce(i, 1 if i < 6 else 2) for i in range(14)]
+        self.assertEqual([v["id"] for v in da_rileggere(voci, 1, ["a.pdf"])[0]], ["2", "3", "4", "5", "8", "9", "10", "11", "12", "13"])
+        self.assertEqual([v["id"] for v in da_rileggere(voci, 7, ["a.pdf"])[0]], ["8", "9", "10", "11", "12", "13"])
+        # B era c.pdf: adesso c.pdf è C, e un documento che manca si aggiunge in fondo
+        documenti = ["a.pdf", "b.pdf", "c.pdf"]
+        vecchia = voce(1, 1, "vedi [p. 4], [B p. 3; C p. 7] e [D p. 1]", ("a.pdf", "c.pdf", "d.pdf"), ("p. 4", "B p. 3", "C p. 7"))
+        scelte, citate = da_rileggere([vecchia], 2, documenti)
+        self.assertEqual(scelte[0]["risposta"], "vedi [p. 4], [C p. 3; D p. 7] e [D p. 1]")
+        self.assertEqual(documenti, ["a.pdf", "b.pdf", "c.pdf", "d.pdf"])
+        self.assertEqual(citate, {("a.pdf", 4), ("c.pdf", 3), ("d.pdf", 7)})
+        self.assertIn("[B p. 3; C p. 7]", vecchia["risposta"])  # ciò che è salvato non cambia
 
     def test_solo_i_pdf_del_computer(self):
         self.assertEqual(percorso("file:///C:/Corsi/Parte%202%C3%A0%231.PDF#page=4"), Path("C:/Corsi/Parte 2à#1.PDF"))
@@ -449,16 +479,34 @@ class Soki(unittest.TestCase):
             self.assertTrue(chiedi("e il circuito elettrico?").endswith("e il circuito elettrico?"))
             aperta = (file, 4)
             chiedi("Spiega", True)
-            aperta = (file, 2)  # si torna indietro: la conversazione riprende da ciò che era salvato
-            chiedi("ancora")
+            # la chat è una sola per il PDF: cambiando slide continua, e le domande di prima dicono di quale pagina erano
             self.assertEqual(len(visti[-1]), 7)
-            aperta = studio.davanti = (file, 4)  # si cita una risposta di p. 2 mentre davanti c'è p. 4: vale p. 2
-            d.riprende = lambda q: studio.continua(d, q)
-            self.assertTrue(d.chiedi("perché?", citazione="risposta"))
+            self.assertTrue(visti[-1][2]["content"].startswith("(Domanda di prima, su p. 2)"))
+            self.assertIn("[p. 4]", visti[-1][0]["content"][1]["text"])
+            self.assertEqual([n for n, _ in eventi].count("riprendi"), 1)
+            aperta = (file, 2)
+            chiedi("ancora")
+            self.assertEqual(len(visti[-1]), 9)
+            self.assertEqual([v["pagina"] for v in d.voci], [2, 2, 4, 2])
+            studio.contati(d.voci[0]["id"], ["un conto"])  # i conti arrivano tardi: le domande fatte dopo non si perdono
+            self.assertEqual(memoria.leggi(studio.pagina_ora["chiave"]), d.voci)
+            aperta = studio.davanti = (file, 4)
+            chiedi("e qui?")
+            d.riprende = lambda q, codice: studio.continua(d, q, codice)  # si cita una risposta di p. 2 con davanti p. 4: vale p. 2
+            self.assertTrue(d.chiedi("perché?", citazione="risposta", citata=d.voci[1]["id"]))
             fine = time.time() + 5
             while d.occupata and time.time() < fine:
                 time.sleep(0.01)
-            self.assertEqual((len(visti[-1]), studio.pagina_ora["numero"], d.voci[-1]["citazione"]), (9, 2, "risposta"))
+            self.assertEqual((len(visti[-1]), studio.pagina_ora["numero"], d.voci[-1]["citazione"], d.voci[-1]["pagina"]), (13, 2, "risposta", 2))
+            # riaprendo Soki si ritrova tutto, e le domande si salvano ancora con la loro pagina
+            nuovo, dopo = Studio(lambda n, v=None: eventi.append((n, v))), Dialogo(Finto(), lambda *a: None, "s", (), None, None)
+            nuovo.finestra = 1
+            nuovo.mostra(dopo)
+            self.assertEqual(eventi[-2][0], "riprendi")
+            self.assertEqual(dopo.voci, d.voci)
+            self.assertEqual(nuovo.salvabili[d.voci[0]["id"]][2]["numero"], 2)
+            nuovo.ricomincia(dopo)
+            self.assertEqual((memoria.leggi(nuovo.pagina_ora["chiave"]), dopo.voci), ([], []))
             studio.davanti = None
             self.assertIsNone(studio.anticipo(d))
 
@@ -640,7 +688,7 @@ class Soki(unittest.TestCase):
         eventi = []
         with patch.object(memoria, "MEMORIA", self.radice / "m"):
             studio = Studio(lambda n, v=None: eventi.append((n, v)))
-            studio.pagina_ora = {"file": self.radice / "a.pdf", "numero": 2, "impronta": "x", "corso": "c"}
+            studio.pagina_ora = {"file": self.radice / "a.pdf", "numero": 2, "chiave": "x", "corso": "c"}
             voci = []
             for i, domanda in enumerate(("Interrogami", "è lineare", "e perché?", "Interrogami", "Spiegamelo semplice")):
                 voci.append({"id": str(i), "domanda": domanda, "risposta": f"r{i}"})
@@ -1118,9 +1166,9 @@ class Soki(unittest.TestCase):
             app.pannello.invia.assert_any_call("allega", foto)
             ponte = Ponte(app, app.pannello)
             ponte.chiedi("perché?", False, True, True)
-            app.pannello.dialogo.chiedi.assert_called_with("perché?", False, True, foto, "")
-            ponte.chiedi("e poi?", False, False)
-            app.pannello.dialogo.chiedi.assert_called_with("e poi?", False, False, None, "")
+            app.pannello.dialogo.chiedi.assert_called_with("perché?", False, True, foto, "", citata="")
+            ponte.chiedi("e poi?", False, False, False, "un pezzo", "a1")
+            app.pannello.dialogo.chiedi.assert_called_with("e poi?", False, False, None, "un pezzo", citata="a1")
             App.ritaglia(app, "già scritta", True)
             app.pannello.dialogo.chiedi.assert_called_with("già scritta", False, True, foto)
 

@@ -65,9 +65,9 @@ class Ponte:
     def pronta(self):
         self._finestra.caricata.set()
 
-    def chiedi(self, testo, pulsante, meglio, pezzo=False, citazione=""):
-        """Con `pezzo` la domanda riguarda l'ultimo pezzo di slide scelto, che la pagina mostra allegato; `citazione` è il pezzo di risposta evidenziato."""
-        return self._finestra.dialogo.chiedi(str(testo), bool(pulsante), bool(meglio), self._app.pezzo if pezzo else None, str(citazione)[:3000])
+    def chiedi(self, testo, pulsante, meglio, pezzo=False, citazione="", citata=""):
+        """Con `pezzo` la domanda riguarda l'ultimo pezzo di slide scelto, che la pagina mostra allegato; `citazione` è il pezzo evidenziato della risposta `citata`."""
+        return self._finestra.dialogo.chiedi(str(testo), bool(pulsante), bool(meglio), self._app.pezzo if pezzo else None, str(citazione)[:3000], citata=str(citata))
 
     def ferma(self):
         self._finestra.dialogo.ferma.set()
@@ -311,9 +311,9 @@ class App:
         finally:
             self.letta = None  # per scegliere, il modello ha messo da parte la slide: va riletta
 
-    def _riprende(self, domanda):
+    def _riprende(self, domanda, codice):
         self.letta = None  # la slide davanti può essere un'altra: dopo la risposta va riletta
-        return self.studio.continua(self.pannello.dialogo, domanda)
+        return self.studio.continua(self.pannello.dialogo, domanda, codice)
 
     def avvisa(self, testo):
         """Alla finestra che sta aspettando una risposta; a tutte e due se nessuna aspetta."""

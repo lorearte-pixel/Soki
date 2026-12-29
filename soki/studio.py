@@ -1,5 +1,6 @@
 """Compagno di studio: un pannello accanto alle slide. A ogni domanda guarda la pagina che c'è in quel momento."""
 import os
+import re
 import time
 from pathlib import Path
 
@@ -19,6 +20,8 @@ occupati della slide, non dei menu del programma. Se si vedono più pagine, occu
 A volte ricevi anche altre pagine del corso, come testo estratto dal PDF: le formule lì possono essere rovinate, quindi non copiarle
 se non le riconosci. A volte ricevi anche un ritaglio: è il pezzo di slide che lo studente ha indicato. La domanda riguarda quello; il resto della pagina
 serve solo a capirlo. Se il ritaglio non viene da quella pagina, basati sul ritaglio.
+La conversazione riguarda tutto il PDF: le domande segnate con "(Domanda di prima, su p. N)" erano su un'altra slide. La domanda nuova riguarda
+la slide nell'immagine, a meno che lo studente non dica altro.
 Usa solo le pagine che servono davvero alla domanda e ignora le altre: alcune possono venire da altri corsi, dove gli stessi simboli
 hanno altri significati. Se lo studente chiede qualcosa che non è nella slide, cercalo in quelle pagine. Se non è nemmeno lì, di' che
 non l'hai trovato nelle pagine consultate, poi rispondi in IN PIÙ con ciò che sai.
@@ -67,6 +70,36 @@ def altra_slide(prima, dopo):
 
 
 NESSUNA = {"documenti": [], "sigle": []}
+RECENTI, SULLA_PAGINA = 6, 4  # scambi che il modello rilegge: gli ultimi della chat e gli ultimi sulla pagina davanti
+
+
+def da_rileggere(voci, numero, documenti):
+    """Gli scambi da ridare al modello con la pagina `numero`, e le pagine che citano. Ogni risposta usa le lettere dei documenti di
+    quando fu scritta: qui diventano quelle di `documenti`, a cui si aggiungono i documenti che mancano."""
+    ultime = voci[-RECENTI:]
+    qui = [v for v in voci[:-RECENTI] if v.get("pagina") == numero][-SULLA_PAGINA:]
+    scelte, citate = [], set()
+    for v in qui + ultime:
+        suoi = v.get("fonti", NESSUNA)
+
+        def lettera(m):
+            posto = ord(m[1]) - 65
+            if posto >= len(suoi["documenti"]):
+                return m[0]
+            nome = suoi["documenti"][posto]
+            if nome not in documenti:
+                documenti.append(nome)
+            nuovo = documenti.index(nome)
+            return (f"{chr(65 + nuovo)} " if 0 < nuovo < 26 else "") + "p. " if nuovo < 26 else m[0]
+
+        def rimando(m):
+            for sigla in re.findall(r"(?:[A-Z] )?p\. \d+", m[0]):
+                if sigla in suoi["sigle"]:
+                    posto = ord(sigla[0]) - 65 if sigla[1] == " " else 0
+                    citate.add((suoi["documenti"][posto], int(sigla.rsplit(" ", 1)[1])))
+            return re.sub(r"\b([B-Z]) pp?\. ?", lettera, m[0])
+        scelte.append({**v, "risposta": memoria.RIMANDO.sub(rimando, v["risposta"])})
+    return scelte, citate
 
 
 class Studio:
@@ -77,7 +110,9 @@ class Studio:
         cartella = memoria.impostazioni().get("cartella")
         self.archivio = Archivio(Path(cartella) if cartella else None)
         self.documenti, self.date, self.noti = [""], set(), {}  # nomi citabili, pagine già date, file di ogni nome
+        self.citate = set()  # pagine citate negli scambi che il modello rilegge
         self.fonti, self.pagina_ora, self.salvabili = NESSUNA, None, {}
+        self.unite = set()  # PDF di cui si sono già cercate le conversazioni per pagina
         self.davanti = None  # (file, pagina) che si vede adesso, anche senza averne chiesto niente
 
         self.atteso = None  # (file, pagina, scadenza) appena aperto da Soki: quando compare nel browser il pannello ci va da solo
@@ -129,12 +164,13 @@ class Studio:
             self._da_capo("")
         return self._materiale(dialogo, None, domanda)
 
-    def continua(self, dialogo, domanda):
-        """Al posto di `guarda` quando si cita una risposta: vale la slide di quella conversazione, anche se intanto si è cambiata pagina."""
+    def continua(self, dialogo, domanda, codice=""):
+        """Al posto di `guarda` quando si cita una risposta: vale la slide di quella risposta, anche se intanto si è cambiata pagina."""
         qui = None
         if self.pagina_ora:
+            numero = next((v["pagina"] for v in dialogo.voci if v["id"] == codice and v.get("pagina")), self.pagina_ora["numero"])
             try:
-                qui = self._aggiorna(self.pagina_ora["file"]).pagine[self.pagina_ora["numero"] - 1]
+                qui = self._pagina_pdf(dialogo, self.pagina_ora["file"], numero)
             except Exception:  # PDF spostato o cambiato: basta ciò che il modello ha già letto
                 return ""
         return self._materiale(dialogo, qui, domanda) if self.archivio.cartella or qui else ""
@@ -154,7 +190,7 @@ class Studio:
 
     def _da_capo(self, nome):
         """Nuova conversazione."""
-        self.documenti, self.date = [nome], set()
+        self.documenti, self.date, self.citate = [nome], set(), set()
 
     def _aggiorna(self, aperto=None):
         qui = self.archivio.aggiorna(aperto, lambda t: self.invia("stato", t))
@@ -172,7 +208,8 @@ class Studio:
         nuove = [p for p in pagine if (p.documento.nome, p.numero) not in self.date]
         testo, sigle = materiale(nuove, self.documenti, 3500 if qui or dialogo.voci else 7000)
         self.date |= self._pagine(sigle, self.documenti)
-        citabili = [(f"{chr(65 + i)} " if (i := self.documenti.index(n)) else "") + f"p. {k}" for n, k in sorted(self.date)]
+        citabili = [(f"{chr(65 + i)} " if (i := self.documenti.index(n)) else "") + f"p. {k}" for n, k in sorted(self.date | self.citate)
+                    if n in self.documenti and self.documenti.index(n) < 26 and not (qui and (n, k) == (self.documenti[0], qui.numero))]
         self.fonti = {"documenti": list(self.documenti), "sigle": ([f"p. {qui.numero}"] if qui else []) + citabili}
         self.invia("fonti", self.fonti)
         return f"ALTRE PAGINE DEL CORSO\n{testo}" if testo else ""
@@ -183,13 +220,26 @@ class Studio:
         return {(documenti[ord(s[0]) - 65 if s[1] == " " else 0], int(s.rsplit(" ", 1)[1])) for s in sigle}
 
     def _accompagna(self, documento, qui, voci):
-        """Ciò che va al modello insieme alla slide: (testo, documenti, pagine date). Dipende solo dalla pagina, non dalla domanda.
-        Riprendendo una conversazione le lettere dei documenti restano quelle già usate."""
-        documenti = list(voci[-1]["fonti"]["documenti"]) if voci and voci[-1]["fonti"]["documenti"] else [documento.nome]
-        documenti[0] = documento.nome
+        """Ciò che va al modello prima della domanda: (testo con la slide, documenti, pagine date, scambi da rileggere, pagine che citano).
+        Dipende solo dalla pagina e dalla chat, non dalla domanda."""
+        documenti = [documento.nome]
         testo, sigle = materiale(self.archivio.collegate(qui), documenti, 7000)
         slide = f"La slide nell'immagine è [p. {qui.numero}]."
-        return slide + (f"\n\nALTRE PAGINE DEL CORSO\n{testo}" if testo else ""), documenti, self._pagine(sigle, documenti)
+        date = self._pagine(sigle, documenti)
+        return slide + (f"\n\nALTRE PAGINE DEL CORSO\n{testo}" if testo else ""), documenti, date, *da_rileggere(voci, qui.numero, documenti)
+
+    def _chat(self, documento):
+        """La chiave e le domande della conversazione di un PDF. La prima volta vi entrano quelle di prima, che erano una per pagina."""
+        testi = [p.testo for p in documento.pagine]
+        chiave = memoria.chiave(documento.file.name, testi)
+        if chiave not in self.unite:
+            memoria.unisci(chiave, documento.file.name, testi)
+            self.unite.add(chiave)
+        voci = memoria.leggi(chiave)
+        for v in voci:
+            if v.get("fonti", NESSUNA)["documenti"]:
+                v["fonti"]["documenti"][0] = documento.nome  # il PDF può aver cambiato cartella
+        return chiave, voci
 
     def anticipo(self, dialogo):
         """I messaggi che precederanno una domanda sulla pagina che si vede adesso, senza cambiare niente nel pannello."""
@@ -201,23 +251,29 @@ class Studio:
                 return dialogo.messaggi
             documento = self._aggiorna(file)
             qui = documento.pagine[numero - 1]
-            voci = memoria.leggi(memoria.impronta(file.name, numero, qui.testo))
-            return dialogo.conversazione(immagine_url(immagine(file, numero)), self._accompagna(documento, qui, voci)[0], voci)
+            chiave, voci = self._chat(documento)
+            if self.pagina_ora and self.pagina_ora["chiave"] == chiave:
+                voci = dialogo.voci
+            testo, _, _, recenti, _ = self._accompagna(documento, qui, voci)
+            return dialogo.conversazione(immagine_url(immagine(file, numero)), testo, recenti, numero)
 
     def _pagina_pdf(self, dialogo, file, numero):
-        """Porta nel pannello la pagina indicata, con le domande già fatte."""
+        """Porta nel pannello la pagina indicata, con le domande già fatte sul suo PDF. Se il PDF è lo stesso la chat resta com'è."""
         documento = self._aggiorna(file)
         qui = documento.pagine[numero - 1]
         adesso = (documento.nome, qui.testo, numero, "pdf")
         if self.vista != adesso:
-            impronta = memoria.impronta(file.name, numero, qui.testo)
-            voci = memoria.leggi(impronta)
-            testo, documenti, date = self._accompagna(documento, qui, voci)
-            dialogo.nuova_immagine(immagine(file, numero), voci=voci, testo=testo)
-            self.vista, self.documenti, self.date = adesso, documenti, date
-            self.pagina_ora = {"file": file, "numero": numero, "impronta": impronta, "corso": self._corso(file, documento)}
-            self.salvabili.update({v["id"]: (v, dialogo.voci, self.pagina_ora) for v in dialogo.voci})
-            self.invia("riprendi", voci)
+            chiave, voci = self._chat(documento)
+            stesso = bool(self.pagina_ora) and self.pagina_ora["chiave"] == chiave
+            if stesso:
+                voci = dialogo.voci
+            testo, documenti, date, recenti, citate = self._accompagna(documento, qui, voci)
+            dialogo.nuova_immagine(immagine(file, numero), voci=voci, testo=testo, recenti=recenti, pagina=numero)
+            self.vista, self.documenti, self.date, self.citate = adesso, documenti, date, citate
+            self.pagina_ora = {"file": file, "numero": numero, "chiave": chiave, "corso": self._corso(file, documento)}
+            if not stesso:
+                self.salvabili.update({v["id"]: (v, dialogo.voci, {**self.pagina_ora, "numero": v["pagina"]}) for v in dialogo.voci})
+                self.invia("riprendi", voci)
         altri = len(self.archivio.documenti) - 1
         corso = self.pagina_ora["corso"] if self.pagina_ora else ""
         self._mostra_titolo(file.stem, (f"{corso}, " if corso and corso != file.stem else "") + f"p. {numero}" + (f" (+ {altri} PDF)" if altri else ""))
@@ -332,7 +388,7 @@ class Studio:
                 self._pagina_pdf(dialogo, *trovato)
 
     def segui(self):
-        """Se si è passati a una pagina con domande già fatte lo segnala, senza toccare ciò che si sta leggendo.
+        """Se si è passati a un altro PDF con domande già fatte lo segnala, senza toccare ciò che si sta leggendo.
         Restituisce True se si è appena agganciato alle slide."""
         if self.atteso:
             file, pagina, scadenza = self.atteso
@@ -350,10 +406,10 @@ class Studio:
             return self.finestra is not None
         trovato = self.davanti = pdf_aperto(self.finestra, 0) if self.pagina_ora else None
         avviso = None
-        if trovato and trovato != (self.pagina_ora["file"], self.pagina_ora["numero"]):
-            file, numero = trovato
-            domande = len(memoria.leggi(memoria.impronta(file.name, numero, testo_pagina(file, numero))))
-            avviso = {"pagina": numero, "domande": domande} if domande else None
+        if trovato and trovato[0] != self.pagina_ora["file"]:
+            documento = next((d for d in self.archivio.documenti if d.file == trovato[0]), None)
+            domande = len(self._chat(documento)[1]) if documento else 0
+            avviso = {"nome": trovato[0].stem, "domande": domande} if domande else None
         self.invia("altrove", avviso)
         return False
 
@@ -365,7 +421,7 @@ class Studio:
         ora = self.pagina_ora
         self.salvabili[voce["id"]] = (voce, voci, ora)
         if ora:
-            memoria.scrivi(ora["impronta"], ora["file"].name, ora["numero"], voci)
+            memoria.scrivi(ora["chiave"], ora["file"].name, voci)
 
     def contati(self, codice, conti):
         """I conti rifatti si conservano con la loro risposta, se nel frattempo non è stata cancellata."""
@@ -373,7 +429,7 @@ class Studio:
         if voce:
             voce["conti"] = conti
             if ora:
-                memoria.scrivi(ora["impronta"], ora["file"].name, ora["numero"], voci)
+                memoria.scrivi(ora["chiave"], ora["file"].name, voci)
 
     # --- ripasso ---
 
@@ -392,7 +448,7 @@ class Studio:
                               "fonti": voce["fonti"], "file": str(ora["file"]) if ora else None, "pagina": ora["numero"] if ora else None})
         voce["giudizio"] = "sapevo" if sapevo else "rivedere"
         if ora:
-            memoria.scrivi(ora["impronta"], ora["file"].name, ora["numero"], voci)
+            memoria.scrivi(ora["chiave"], ora["file"].name, voci)
         self.invia("giudicata", {"id": codice, "giudizio": voce["giudizio"]})
         self.invia("stato", "Bene, non la ripropongo." if sapevo else "Te la ripropongo da domani con il pulsante “Ripasso”.")
         self.conta_ripasso()
@@ -410,7 +466,7 @@ class Studio:
             return None
 
     def ricomincia(self, dialogo):
-        """Dimentica la conversazione di questa pagina. Gli appunti salvati restano."""
+        """Dimentica la conversazione di questo PDF. Gli appunti salvati restano."""
         with dialogo.blocco:
             if dialogo.occupata:
                 return
@@ -418,7 +474,7 @@ class Studio:
             for v in dialogo.voci:
                 self.salvabili.pop(v["id"], None)
             if self.pagina_ora:
-                memoria.dimentica(self.pagina_ora["impronta"])
+                memoria.dimentica(self.pagina_ora["chiave"])
             self.vista, dialogo.messaggi, dialogo.voci = None, [], []
             self.invia("pulisci")
             self.invia("stato", "Conversazione cancellata. Gli appunti salvati restano.")
@@ -435,7 +491,7 @@ class Studio:
             memoria.salva_appunto("Altre slide", voce, titolo(self.finestra) or "Slide")
         voce["salvata"] = True
         if ora and voci:
-            memoria.scrivi(ora["impronta"], ora["file"].name, ora["numero"], voci)
+            memoria.scrivi(ora["chiave"], ora["file"].name, voci)
         self.invia("salvata", codice)
         self.invia("stato", "Salvato negli appunti.")
 

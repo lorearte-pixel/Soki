@@ -94,6 +94,8 @@ main { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 16px 20px; user-se
 .domanda { margin: 18px 0 10px auto; padding: 7px 13px; background: var(--mio); border-radius: 14px 14px 4px 14px; width: fit-content; max-width: 85%; }
 p { margin: 0 0 8px; overflow-wrap: anywhere; }
 .domanda p, #prova p { margin: 0; }
+.posto { display: block; margin: 0 0 2px; padding: 0; font-size: 12px; line-height: 1.4; color: var(--corso); background: none; border: 0; border-radius: 3px; }
+.posto:hover { text-decoration: underline; }
 h2 { display: flex; align-items: center; gap: 8px; font-size: 15px; margin: 22px 0 5px; }
 h2::before { width: 17px; height: 17px; }
 h2.slide { color: var(--slide); --segno: var(--schermo); }

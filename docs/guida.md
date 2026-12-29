@@ -137,7 +137,10 @@ più PDF, ti chiede quale. Per usarne un altro cambialo nelle Impostazioni di Wi
 
 ### Memoria e appunti
 
-- Ogni pagina di un PDF salvato sul computer conserva la sua conversazione. "Ricomincia" la cancella.
+- Ogni PDF salvato sul computer ha una sua conversazione, in ordine di tempo. Sopra ogni domanda c'è la pagina a cui si riferisce: un clic
+  la mostra. Se cambi slide la chat continua, e la domanda nuova riguarda la slide che hai davanti.
+- Soki rilegge solo gli ultimi scambi e quelli recenti sulla stessa slide. Per riprendere una risposta vecchia evidenziala e premi "Rispondi".
+- "Ricomincia" cancella la conversazione di tutto il PDF.
 - "Salva negli appunti" aggiunge la risposta a `Soki\<corso>.md` nella tua cartella utente: è un file di testo che puoi
   correggere. "Appunti", nel menu ⋯, lo apre nel browser, da stampare o salvare in PDF.
 - Se rinomini un PDF, le sue conversazioni non si ritrovano più. Spostarlo non è un problema.

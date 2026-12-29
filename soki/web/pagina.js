@@ -42,12 +42,18 @@ async function mostra(nome, numero, da, verso) {
   l.style.transformOrigin = `${r.left + r.width / 2 - l.offsetLeft}px ${r.top + r.height / 2 - l.offsetTop}px`;
 }
 
-// La domanda dell'utente, a destra, con l'eventuale ritaglio e il pezzo di risposta citato.
-function fumetto(t, ritaglio, citazione) {
+// La domanda dell'utente, a destra, con la sua pagina, l'eventuale ritaglio e il pezzo di risposta citato.
+function fumetto(t, ritaglio, citazione, pagina, nome) {
   const d = $("testo").appendChild(nodo("div", "domanda"));
   disegna(d, t, false);
   if (ritaglio) { const i = nodo("img"); i.src = ritaglio; i.alt = "Pezzo di slide"; d.prepend(i); }
   if (citazione) citato(d, citazione);
+  if (pagina) {
+    const b = nodo("button", "posto", `p. ${pagina}`);
+    b.title = "Mostra la pagina";
+    b.onclick = () => mostra(nome, pagina, b);
+    d.prepend(b);
+  }
   return d;
 }
 
@@ -214,7 +220,7 @@ const azioni = {
   riprendi: (voci) => {
     const adesso = fonti;
     for (const v of voci) {
-      fumetto(v.domanda, v.ritaglio, v.citazione);
+      fumetto(v.domanda, v.ritaglio, v.citazione, v.pagina, v.fonti.documenti[0]);
       fonti = v.fonti;
       disegna($("testo").appendChild(nodo("div", "risposta")), v.risposta, false);
       barra(v.id, v.salvata, v.ripasso, v.giudizio);
@@ -232,14 +238,14 @@ const azioni = {
   salvata: (id) => { const b = document.querySelector(`[data-voce="${id}"]`); if (b) segna(b); },
   altrove: (a) => {
     $("altrove").hidden = !a;
-    if (a) $("dove").textContent = `A p. ${a.pagina} hai già ${a.domande === 1 ? "una domanda" : a.domande + " domande"}.`;
+    if (a) $("dove").textContent = `Su ${a.nome} hai già ${a.domande === 1 ? "una domanda" : a.domande + " domande"}.`;
   },
   nota: (t) => { if ($("testo").childElementCount) $("testo").append(nodo("div", "nota", t)); },
   anteprima: (dati) => { $("anteprima").src = dati; $("anteprima").hidden = false; },
   domanda: (q) => {
     chiudiMappa();
     chiudiRiassunti();
-    const d = fumetto(q.testo, q.ritaglio, q.citazione);
+    const d = fumetto(q.testo, q.ritaglio, q.citazione, q.pagina, fonti.documenti[0]);
     if ($("campo").value.trim() === q.testo) { $("campo").value = ""; anteprimaFormula(); }
     risposta = $("testo").appendChild(nodo("div", "risposta"));
     risposta.appendChild(nodo("div", "punti")).append(nodo("i"), nodo("i"), nodo("i"));
@@ -384,7 +390,7 @@ function segnaposto() {
 // Il pezzo allegato e quello citato vanno con la domanda, scritta o di un pulsante.
 async function manda(domanda, pulsante) {
   const conPezzo = !$("allegato").hidden;
-  const partita = await api.chiedi(domanda, pulsante, $("meglio").checked, conPezzo, cita ? cita.testo : "");
+  const partita = await api.chiedi(domanda, pulsante, $("meglio").checked, conPezzo, cita ? cita.testo : "", cita ? cita.voce : "");
   if (partita && conPezzo) allega(null);
   if (partita && cita) citaPezzo(null);
   return partita;
@@ -445,7 +451,7 @@ window.addEventListener("pywebviewready", async () => {
   $("ricomincia").onclick = () => {
     const b = $("ricomincia"), scritta = b.lastChild;
     if (b.dataset.sicuro) { api.ricomincia(); b.hidden = true; $("menu").hidePopover(); }
-    scritta.textContent = b.dataset.sicuro ? "Ricomincia" : "Cancello questa conversazione?";
+    scritta.textContent = b.dataset.sicuro ? "Ricomincia" : "Cancello la chat di tutto il PDF?";
     if (b.dataset.sicuro) delete b.dataset.sicuro; else {
       b.dataset.sicuro = "1";
       setTimeout(() => { delete b.dataset.sicuro; scritta.textContent = "Ricomincia"; }, 4000);

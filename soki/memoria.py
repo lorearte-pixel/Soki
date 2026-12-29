@@ -1,4 +1,4 @@
-"""Ciò che resta: le conversazioni di ogni pagina (in `memoria/`) e gli appunti scelti dall'utente (un file per corso)."""
+"""Ciò che resta: le conversazioni di ogni PDF (in `memoria/`) e gli appunti scelti dall'utente (un file per corso)."""
 import base64
 import hashlib
 import json
@@ -17,8 +17,15 @@ _scrive = threading.Lock()  # i conti si salvano mentre può arrivare un'altra r
 RIMANDO = re.compile(r"\[(?:[A-Z] )?pp?\. ?\d[^\[\]\n]{0,60}\]")
 
 
+def chiave(nome, testi):
+    """Riconosce un PDF dal nome e dalla prima pagina con del testo: anche se cambia cartella o si allunga, senza confondere due
+    "lezione1.pdf" di corsi diversi."""
+    primo = next((t for t in testi if t), "")
+    return "pdf-" + hashlib.sha256(f"{nome.lower()}|{primo}".encode()).hexdigest()[:24]
+
+
 def impronta(nome, numero, testo):
-    """Riconosce una pagina anche se il PDF cambia cartella, senza confondere due "lezione1.pdf" di corsi diversi."""
+    """Il nome delle conversazioni di prima, che erano una per pagina."""
     return hashlib.sha256(f"{nome.lower()}|{numero}|{testo}".encode()).hexdigest()[:24]
 
 
@@ -41,9 +48,26 @@ def leggi(chiave):
     return leggi_dati(MEMORIA / f"{chiave}.json", {}).get("voci", [])
 
 
-def scrivi(chiave, nome, numero, voci):
+def scrivi(chiave, nome, voci):
     with _scrive:
-        salva_dati(MEMORIA / f"{chiave}.json", {"file": nome, "pagina": numero, "voci": voci})
+        salva_dati(MEMORIA / f"{chiave}.json", {"file": nome, "voci": voci})
+
+
+def unisci(chiave, nome, testi):
+    """Le conversazioni di prima, una per pagina, entrano in quella del PDF in ordine di tempo. Gli originali vanno in `per-pagina/`."""
+    with _scrive:
+        vecchie = [(n, f) for n, t in enumerate(testi, 1) if (f := MEMORIA / f"{impronta(nome, n, t)}.json").exists()]
+        if not vecchie:
+            return
+        voci = {v["id"]: v for v in leggi(chiave)}
+        for n, f in vecchie:
+            for v in leggi_dati(f, {}).get("voci", []):
+                voci.setdefault(v["id"], {**v, "pagina": n})
+        # l'id è l'ora della domanda, in esadecimale
+        salva_dati(MEMORIA / f"{chiave}.json", {"file": nome, "voci": sorted(voci.values(), key=lambda v: int(v["id"], 16))})
+        (MEMORIA / "per-pagina").mkdir(exist_ok=True)
+        for _, f in vecchie:
+            os.replace(f, MEMORIA / "per-pagina" / f.name)
 
 
 def dimentica(chiave):
