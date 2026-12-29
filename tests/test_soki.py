@@ -13,7 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from soki import apri, config, conti, lavoro, lingua, mappa, memoria, orale, riassunto, ripasso, scansioni, termini, traccia
+from soki import apri, config, conti, lavoro, lingua, mappa, memoria, orale, riassunto, ripasso, scansioni, spiego, termini, traccia
 from soki.app import App, Ponte
 from soki.corso import Archivio, cifrato, materiale, parole, percorso, posizione, pulisci, segno
 from soki.dialogo import COPIA, RISPIEGA, TRADUCI, Dialogo, contenuto, immagine_url
@@ -28,6 +28,10 @@ FORMULE_JS = Path(__file__).resolve().parent.parent / "soki" / "web" / "formule.
 
 def riga(**dati):
     return b"data: " + json.dumps(dati).encode() + b"\n"
+
+
+def numerati(*voci):
+    return {str(i): v for i, v in enumerate(voci, 1)}
 
 
 class Soki(unittest.TestCase):
@@ -1222,6 +1226,76 @@ class Soki(unittest.TestCase):
             studio._aggiorna()
             self.assertTrue(ri.apri("Reti/a.pdf")["cambiato"])
             self.assertIsNone(ri.apri("Reti/z.pdf"))
+
+    def test_spiego_controlla_le_citazioni(self):
+        self.assertTrue(spiego.trovata("il server NON se ne accorge", "Il  server non\nse ne accòrge, mai"))
+        self.assertTrue(spiego.trovata("il cliente [...] ritrasmette", "Prima il cliente aspetta, poi ritrasmette"))
+        self.assertFalse(spiego.trovata("", "testo"))
+        self.assertFalse(spiego.trovata("...", "testo"))
+        testi = {"p. 1": "rami e poli", "p. 2": "asintoti", "p. 3": ""}
+        punti = [{"punto": n, "citazione": c, "pagina": s} for n, c, s in (("a", "Rami e poli", "p. 1"), ("b", "asintoti", "p. 1"), ("c", "mai scritto", "p. 2"), ("d", "in una figura", "p. 3"))]
+        punti = spiego.punti_buoni(punti, testi)
+        self.assertEqual(punti, [{"testo": "a", "pagina": "p. 1"}, {"testo": "b", "pagina": "p. 2"}, {"testo": "d", "pagina": "p. 3"}])
+
+        def e(parole, esito, consiglio=""):
+            return {"parole": parole, "confronto": "", "esito": esito, "consiglio": consiglio}
+        spiegazione = "I rami sono tanti quanti gli zeri. Vanno all'infinito."
+        punti = [{"testo": r"i rami sono $\sum x$", "pagina": "p. 1"}] * 4
+        esiti, altri = spiego.esiti_buoni({**numerati(e("tanti quanti gli zeri", "sbagliato", "sono i poli"), e("frase mai detta", "sbagliato", "no"), e("vanno all'infinito", "a metà", r"aggiungi $\bigcap x$"), e("", "detto", "x")),
+                                           "altri_errori": [{"parole": "I rami sono tanti quanti gli zeri", "slide_dice": "doppione"}, {"parole": "Vanno all'infinito", "slide_dice": "alcuni"}, {"parole": "mai detto", "slide_dice": "no"}]}, punti, spiegazione)
+        self.assertEqual(esiti, [{"esito": "sbagliato", "parole": "tanti quanti gli zeri", "consiglio": "Sono i poli"}, {"esito": "non detto", "parole": "", "consiglio": ""},
+                                 {"esito": "a metà", "parole": "vanno all'infinito", "consiglio": ""}, {"esito": "detto", "parole": "", "consiglio": ""}])
+        self.assertEqual(altri, [{"parole": "Vanno all'infinito", "slide": "alcuni"}])
+
+    def test_spiego_dai_punti_al_ripasso(self):
+        archivio = self.mappa_di_prova(a=["Copertina", "Il cliente ritrasmette", "Il server esegue"])
+        mappa.crea("Reti", archivio.documenti, [{"nome": "Clienti", "parti": [{"nome": "Invii", "slide": [["Reti/a.pdf", 2, 3]]}]}], [])
+        eventi, chieste = [], []
+
+        class Finto:
+            server, voluto = True, True
+
+            def decidi(self, messaggi, ferma, sistema, formato, fondo, tetto, ragionamento="veloce"):
+                chieste.append((messaggi, sistema, ragionamento))
+                if "altri_errori" not in formato["json_schema"]["schema"]["properties"]:
+                    return json.dumps({"punti": [{"punto": t, "citazione": t, "pagina": p} for t, p in (("Il cliente ritrasmette", "p. 2"), ("Il server esegue", "p. 3"))]})
+                testo = messaggi[-1]["content"]
+                return json.dumps({**numerati({"parole": "ritrasmette", "confronto": "", "esito": "detto", "consiglio": ""},
+                                             {"parole": "dorme" if "dorme" in testo else "", "confronto": "", "esito": "sbagliato" if "dorme" in testo else "non detto", "consiglio": "esegue"}), "altri_errori": []})
+        with patch("soki.studio.memoria.impostazioni", lambda **k: {"cartella": str(self.radice)}), patch("soki.spiego.immagine", return_value=png(1, 1, bytes(4))):
+            studio = Studio(lambda *a: None)
+            sp = spiego.Spiego(Finto(), studio, eventi.append)
+            studio._aggiorna()
+            studio.davanti = (studio.archivio.documenti[0].file, 1)  # la copertina non sta in nessun pezzo: vale il primo dopo
+            d = sp.elenco()
+            pezzo = d["capitoli"][0]["pezzi"][0]
+            self.assertEqual((d["corso"], d["qui"], pezzo["nome"], pezzo["slide"], pezzo["detti"]), ("Reti", pezzo["id"], "Invii", [["Reti/a.pdf", 2], ["Reti/a.pdf", 3]], None))
+            self.assertFalse(sp.confronta("Reti", pezzo["id"], "  "))
+
+            def spiega(testo):
+                self.assertTrue(sp.confronta("Reti", pezzo["id"], testo))
+                sp.lavoro.join(5)
+                self.assertEqual(eventi[-1], {"corso": "Reti", "pezzo": pezzo["id"], "pronta": True})
+                return sp.apri("Reti", pezzo["id"])
+            a = spiega("Il cliente ritrasmette e il server dorme")
+            self.assertEqual([e["esito"] for e in a["esiti"]], ["detto", "sbagliato"])
+            self.assertEqual([r for _, _, r in chieste], ["veloce", "a_fondo"])
+            a = sp.ripassa("Reti", pezzo["id"], True)
+            self.assertTrue(a["ripasso"])
+            self.assertIn("- Il server esegue [p. 3]", ripasso.leggi()[0]["commento"])
+            a = sp.decide("Reti", pezzo["id"], 1, True)
+            self.assertEqual((a["esiti"][1]["esito"], a["esiti"][1]["prima"], a["ripasso"]), ("detto", "sbagliato", False))
+            a = spiega("The client sends it again: ritrasmette, and that is what it does")
+            self.assertEqual(len(chieste), 4)  # in un'altra lingua i punti si riscrivono
+            self.assertIn("only in English", chieste[-1][1])
+            a = spiega("The client sends it again: ritrasmette, and that is it")
+            self.assertEqual(len(chieste), 5)  # altrimenti restano gli stessi
+            a = sp.decide("Reti", pezzo["id"], 1, True)
+            a = spiega("The client sends it again: ritrasmette, the end")
+            self.assertEqual((a["esiti"][1]["esito"], a["esiti"][1]["prima"]), ("detto", "non detto"))  # la decisione dello studente resta
+            self.assertEqual(sp.decide("Reti", pezzo["id"], 1, False)["esiti"][1]["esito"], "non detto")
+            self.assertEqual(sp.elenco("Reti")["capitoli"][0]["pezzi"][0]["detti"], 1)
+            self.assertIsNone(sp.apri("Reti", "inventato"))
 
     def test_mappa_nuova_annullata(self):
         self.mappa_di_prova(a=["Uno"])

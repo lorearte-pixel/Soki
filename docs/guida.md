@@ -79,6 +79,19 @@ fuori. "Apri nel browser" lo mostra in grande, da stampare.
 **Può sbagliare o saltare qualcosa**, soprattutto il breve, che semplifica: per le ipotesi esatte di un teorema guarda il completo o la slide.
 "Rifallo" lo riscrive da capo, e il vecchio resta finché il nuovo non è pronto. Se il PDF cambia, Soki lo segnala.
 
+### Lo spiego io
+
+Nel menu ⋯, "Lo spiego io" ti fa spiegare un pezzo del corso con parole tue, a slide nascoste. I pezzi sono le parti della mappa, quindi
+serve una mappa del corso; quelle lunghe si spiegano in più volte. In alto trovi il pezzo di cui parla la slide che hai aperta.
+
+"Confronta con le slide" (o `Ctrl+Invio`) ti dice che cosa hai detto bene, che cosa è da correggere, che cosa è a metà e di che cosa non hai
+parlato, sempre con la slide accanto. Le tue frasi sono sottolineate: premine una per andare al suo punto. La prima volta su un
+pezzo ci vogliono uno o due minuti, poi circa mezzo; intanto puoi chiudere: il risultato resta lì. Poi puoi completare la spiegazione e riconfrontarla con gli stessi punti, oppure mettere nel
+ripasso ciò che manca. Se scrivi in inglese, il confronto è in inglese.
+
+**Il giudizio può essere pignolo o sbagliare**: se non sei d'accordo premi "Era giusto" o "L'avevo detto". Se la slide contiene un errore,
+Soki lo ripete.
+
 ### Simula l'orale
 
 Nel menu ⋯, "Simula l'orale" ti fa tre domande prese dalle raccolte del corso: i PDF con "domande" oppure "orale" nel nome, dentro la
@@ -221,6 +234,7 @@ Provato con Qwen4 35B, una scheda da 12 GB e 32 GB di RAM: usa circa 18 GB di RA
 | `traccia.py` | Crea la mappa con il modello |
 | `riassunto.py` | Riassume una lezione |
 | `lavoro.py` | Ciò che mappa e riassunto hanno in comune: avanzamento, annullamento, precedenza alle domande |
+| `spiego.py` | Confronta la spiegazione dello studente con i punti chiave delle slide |
 | `orale.py` | Simula l'orale: raccolte, domande, rincalzi e giudizi |
 | `dialogo.py` | Domande e risposte, in comune tra le due finestre |
 | `motore.py` | Richieste al modello e risposte |

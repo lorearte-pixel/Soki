@@ -15,7 +15,7 @@ from . import memoria, ripasso
 from .corso import immagine, materiale, parole, senza_piede
 from .dialogo import contenuto, immagine_url
 from .motore import FORMULE, Occupato
-from .schema import BREVE, TESTO, VERO, lista, oggetto, schema
+from .schema import BARRE, BREVE, TESTO, VERO, barre_rotte, lista, oggetto, schema
 
 QUANTE, PAGINE_RACCOLTA, TENTATIVI = 3, 12, 4
 INSIEME = 25  # domande da dividere in una volta: con di più la risposta del modello verrebbe tagliata
@@ -50,14 +50,6 @@ in "detto" le parole dello studente, in "slide_dice" che cosa dice la slide sull
 incompatibili, in "correzione" la versione giusta in una frase, coerente con la slide. Dire una cosa in un altro modo non è un errore. In
 "manca", in poche parole, solo ciò che la domanda chiedeva espressamente e che lo studente non ha detto: di solito niente. "esito": "bene" se
 corretta e completa nell'essenziale, "in parte" se corretta ma incompleta, "male" se c'è un errore di concetto."""
-
-
-BARRE = r"Scrivi in JSON. Lì dentro ogni barra rovesciata del LaTeX va scritta doppia: \\int, \\sigma, \\frac."
-
-
-def barre_rotte(testo):
-    """Vero se nel JSON il LaTeX ha una barra sola: "\\frac" diventerebbe un segno invisibile seguito da "rac"."""
-    return bool(re.search(r"(?<!\\)(?:\\\\)*\\(?:[bfrt]|u(?![0-9a-fA-F]{4}))", testo))
 
 
 # --- raccolte ---
@@ -166,11 +158,11 @@ def cerca(archivio, corso, testo, quante=8):
     return [p for n, p in sorted(utili, key=lambda x: -x[0])[:quante] if n > 0]
 
 
-def in_testo(pagine, documenti):
+def in_testo(pagine, documenti, massimo=9000):
     """Le slide da dare al modello: (testo, {sigla: pagina})."""
     pulite = {id(d): senza_piede(d) for d in {id(p.documento): p.documento for p in pagine}.values()}
-    leggere = [SimpleNamespace(documento=p.documento, numero=p.numero, letto=p.letto, contenuto=pulite[id(p.documento)][p.numero]) for p in pagine]
-    testo, sigle = materiale(leggere, documenti, 9000)
+    leggere = [SimpleNamespace(documento=p.documento, numero=p.numero, letto=p.letto, contenuto=pulite[id(p.documento)].get(p.numero, "")) for p in pagine]
+    testo, sigle = materiale(leggere, documenti, massimo)
     per_sigla = {}
     for p in pagine:
         if p.documento.nome in documenti:  # manca se le sue pagine non ci stavano

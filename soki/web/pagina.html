@@ -18,12 +18,14 @@
   <button id="annulla" class="icona" aria-label="Annulla l'ultima correzione" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6"/></svg><span class="nome">Annulla</span></button>
   <button id="chiudi-mappa">Chiudi</button>
   <button id="chiudi-riassunti">Chiudi</button>
+  <button id="chiudi-spiego">Chiudi</button>
 </header>
 <div id="menu" popover>
   <button id="cattura" title="Cattura una zona qualsiasi dello schermo (Ctrl+Alt+Q)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M9 12h6M12 9v6"/></svg><span>Cattura</span></button>
   <button id="appunti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM9 11h7M9 15h7"/></svg><span>Appunti</span></button>
   <button id="apri-mappa" title="Gli argomenti del corso e le loro slide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h3M4 12h3M4 18h3M10 6h10M10 12h10M10 18h7"/></svg><span>Mappa del corso</span></button>
   <button id="apri-riassunti" title="Una lezione intera, breve o completa, con i rimandi alle slide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h4"/></svg><span>Riassunti</span></button>
+  <button id="apri-spiego" title="Spiega un pezzo del corso con parole tue e vedi che cosa manca"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H11l-5 4v-4H4zM8.5 10.5l2.5 2.5 4.5-4.5"/></svg><span>Lo spiego io</span></button>
   <button id="simula" title="Domande vere dalle tue raccolte"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H11l-5 4v-4H4zM8 9h8M8 12h5"/></svg><span>Simula l'orale</span></button>
   <button id="ricomincia" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5M4.5 10a8 8 0 1 1-.3 4"/></svg><span>Ricomincia</span></button>
   <button id="spegni" title="Spegne il modello e libera la scheda video. Si riaccende alla prossima domanda."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8M6.5 7a8 8 0 1 0 11 0"/></svg><span>Spegni</span></button>
@@ -39,6 +41,7 @@
 <div id="orale" aria-live="polite"></div>
 <div id="mappa"></div>
 <div id="riassunti"></div>
+<div id="spiego"></div>
 <dialog id="lettore">
   <div class="barra"><span id="titolo"></span><button id="prima" class="icona" aria-label="Pagina precedente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><button id="dopo" class="icona" aria-label="Pagina successiva"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button><button id="nel-browser" class="icona" aria-label="Apri nel browser"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 4h7v7M20 4l-9 9M18 14v6H4V6h6"/></svg></button><button id="chiudi" class="icona" aria-label="Chiudi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div id="cornice"><img id="foglio" alt="Pagina del corso"></div>
@@ -78,6 +81,6 @@
   <button id="rispiega"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5M4.5 10a8 8 0 1 1-.3 4"/></svg>Rispiega</button>
   <button id="rispondi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5l-6 6 6 6M4 11h10a6 6 0 0 1 6 6v2"/></svg>Rispondi</button>
 </div>
-<script src="katex/katex.min.js"></script><script src="formule.js"></script><script src="disegno.js"></script><script src="evidenzia.js"></script><script src="orale.js"></script><script src="pagina.js"></script><script src="mappa.js"></script><script src="riassunto.js"></script>
+<script src="katex/katex.min.js"></script><script src="formule.js"></script><script src="disegno.js"></script><script src="evidenzia.js"></script><script src="orale.js"></script><script src="pagina.js"></script><script src="mappa.js"></script><script src="riassunto.js"></script><script src="spiego.js"></script>
 </body>
 </html>

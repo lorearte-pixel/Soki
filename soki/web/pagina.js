@@ -276,6 +276,7 @@ const azioni = {
   orale: (d) => orale[d.fase](d),
   mappa: (d) => avanzaMappa(d),
   riassunto: (d) => avanzaRiassunto(d),
+  spiego: (d) => avanzaSpiego(d),
   allega: (dati) => { chiudiMappa(); chiudiRiassunti(); allega(dati); $("campo").focus(); },
   fuoco: () => $("campo").focus(),
 };

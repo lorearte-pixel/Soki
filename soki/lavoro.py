@@ -4,6 +4,7 @@ import threading
 import time
 
 from .motore import Occupato
+from .schema import barre_rotte
 
 
 class Annullato(Exception):
@@ -76,23 +77,27 @@ class Lavoro:
         finally:
             self.lettore.attesi -= nomi
 
-    def _chiedi(self, domanda, sistema, formato=None, tetto=None):
+    def _chiedi(self, domanda, sistema, formato=None, tetto=None, prima=(), ragionamento="veloce", formule=False):
         """Una risposta del modello: ciò che c'è nel JSON se c'è un `formato`, altrimenti il testo. `domanda` è un testo o il contenuto
-        di un messaggio con immagini. Se intanto arriva una domanda dello studente, la richiesta si ferma e poi si rifà."""
+        di un messaggio con immagini, `prima` i messaggi che la precedono; con `formule` un LaTeX
+        illeggibile si fa rifare. Se intanto arriva una domanda dello studente, la richiesta si ferma e poi si rifà."""
+        altro = {"ragionamento": ragionamento} if ragionamento != "veloce" else {}
         pezzi = [{"type": "text", "text": domanda}] if isinstance(domanda, str) else domanda
         for sprone in ("", *["\n\nScrivi subito la risposta, completa e senza dilungarti."] * 2):
             messaggio = domanda + sprone if isinstance(domanda, str) else [{"role": "user", "content": [*pezzi, *([{"type": "text", "text": sprone}] if sprone else [])]}]
+            if prima:
+                messaggio = [*prima, *([{"role": "user", "content": messaggio}] if isinstance(messaggio, str) else messaggio)]
             while True:
                 self.ferma = ferma = threading.Event()
                 if self.annullata:
                     raise Annullato
-                risposta = self.motore.decidi(messaggio, ferma, sistema, formato, fondo=True, tetto=tetto)
+                risposta = self.motore.decidi(messaggio, ferma, sistema, formato, fondo=True, tetto=tetto, **altro)
                 if self.annullata:
                     raise Annullato
                 if not ferma.is_set():
                     break
             try:
-                if risposta.strip():
+                if risposta.strip() and not (formule and barre_rotte(risposta)):
                     return json.loads(risposta) if formato else risposta.strip()
             except ValueError:  # a metà
                 pass

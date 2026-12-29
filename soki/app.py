@@ -23,6 +23,7 @@ from .motore import SISTEMA, Motore
 from .orale import Orale
 from .riassunto import Riassunti
 from .scansioni import Lettore
+from .spiego import Spiego
 from .studio import LARGO, SPAZIO, PEZZO, PRONTE as PRONTE_STUDIO, SISTEMA as SISTEMA_STUDIO, Studio
 from .traccia import Traccia
 from .windows import (TastiRapidi, accanto, area_di_lavoro, cattura, coordinate_vere, finestra_attiva, in_primo_piano, inizio_pagina,
@@ -171,6 +172,27 @@ class Ponte:
     def riassunto_browser(self, nome, breve):
         self._app.lavori.put(lambda: self._app.apri_riassunto(str(nome), bool(breve)))
 
+    # --- lo spiego io ---
+
+    def spiego(self, corso=None):
+        return self._app.spiego.elenco(str(corso) if corso else None)
+
+    def spiego_apri(self, corso, codice):
+        return self._app.spiego.apri(str(corso), str(codice))
+
+    def spiego_confronta(self, corso, codice, testo):
+        self._app.letta = None  # il modello metterà da parte la slide: va riletta
+        return self._app.spiego.confronta(str(corso), str(codice), str(testo)[:8000])
+
+    def spiego_annulla(self):
+        self._app.spiego.annulla()
+
+    def spiego_decide(self, corso, codice, quale, detto):
+        return self._app.spiego.decide(str(corso), str(codice), int(quale), bool(detto))
+
+    def spiego_ripassa(self, corso, codice, si):
+        return self._app.spiego.ripassa(str(corso), str(codice), bool(si))
+
     # --- orale ---
 
     def orale(self, corso=None):
@@ -247,6 +269,7 @@ class App:
         self.lettore = Lettore(self.motore, self.studio, self._libero, lambda testo: self.pannello.invia("stato", testo), self._scorda)
         self.traccia = Traccia(self.motore, self.studio, lambda dato: self.pannello.invia("mappa", dato), self.lettore)
         self.riassunti = Riassunti(self.motore, self.studio, lambda dato: self.pannello.invia("riassunto", dato), self.lettore)
+        self.spiego = Spiego(self.motore, self.studio, lambda dato: self.pannello.invia("spiego", dato))
         self.pannello.web.events.closed += self.esci
         self.ritaglio.web.events.closing += self._nascondi_cattura
 
@@ -289,11 +312,11 @@ class App:
                     pass
 
     def _niente_di_fondo(self):
-        return not (self.orale.impegnato or self.traccia.impegnato or self.riassunti.impegnato or self.lettore.impegnato)
+        return not (self.orale.impegnato or self.traccia.impegnato or self.riassunti.impegnato or self.spiego.impegnato or self.lettore.impegnato)
 
     def _libero(self):
         """Vero se si possono leggere le pagine senza testo senza rallentare nessuno."""
-        return not (self.orale.impegnato or self.traccia.impegnato or self.riassunti.impegnato or self.pannello.dialogo.occupata or self.ritaglio.dialogo.occupata)
+        return not (self.orale.impegnato or self.traccia.impegnato or self.riassunti.impegnato or self.spiego.impegnato or self.pannello.dialogo.occupata or self.ritaglio.dialogo.occupata)
 
     def _scorda(self):
         self.letta = None  # il modello ha messo da parte la slide: va riletta

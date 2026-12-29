@@ -22,7 +22,8 @@ panel were rendered separately and placed side by side.</sub>
 - **Checks its own math.** After an answer, the calculations are redone with SymPy, and any mismatch is shown.
 - **Maps a course.** It splits the PDFs into topics and parts. You can correct the map, and your corrections survive when a PDF is
   renamed or gains slides.
-- **Helps you revise.** Lecture summaries, a simulated oral exam based on your own question sheets, and spaced repetition.
+- **Helps you revise.** Lecture summaries, a check of your own explanations against the slides, a simulated oral exam based on your own
+  question sheets, and spaced repetition.
 - **Works across two languages.** Ask in Italian or English and get the answer in the same language, whatever language the slides are in.
 - **Reads scans and handwriting.** Pages without text are transcribed in the background so that search can find them.
 
