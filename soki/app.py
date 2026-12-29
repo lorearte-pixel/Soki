@@ -18,7 +18,7 @@ import webview
 
 from . import config, mappa, ripasso
 from .config import RADICE
-from .dialogo import COPIA, RISPIEGA, Dialogo, immagine_url
+from .dialogo import COPIA, RISPIEGA, TRADUCI, Dialogo, immagine_url
 from .motore import SISTEMA, Motore
 from .orale import Orale
 from .riassunto import Riassunti
@@ -33,7 +33,7 @@ PAGINA, ICONA = str(WEB / "pagina.html"), str(WEB / "icona.ico")
 FONDO = "#181818"
 PRONTE = (("Spiega", "Spiegami che cosa si vede e che cosa significa."),
           ("Che errore è?", "Che problema o errore si vede? Dimmi la causa più probabile e che cosa fare, passo per passo."),
-          ("Traduci", "Traduci in italiano tutto il testo che si vede."),
+          (TRADUCI, "Traduci in italiano tutto il testo che si vede."),
           (COPIA, "Trascrivi esattamente tutto il testo che si vede, senza commenti."))
 MINIMO = 12  # pixel: sotto è un clic per sbaglio
 
@@ -241,7 +241,8 @@ class App:
         self.ritaglio.dialogo = Dialogo(self.motore, self.ritaglio.invia, SISTEMA, PRONTE, self._pronta, negli_appunti)
         self.studio = Studio(self.pannello.invia)
         self.pannello.dialogo = Dialogo(self.motore, self.pannello.invia, SISTEMA_STUDIO, PRONTE_STUDIO,
-                                        lambda d: self.studio.guarda(self.pannello.dialogo, d), negli_appunti, self.studio.concluso, self.studio.contati, self._apre, self._riprende)
+                                        lambda d: self.studio.guarda(self.pannello.dialogo, d), negli_appunti, self.studio.concluso, self.studio.contati, self._apre, self._riprende,
+                                        lambda domanda, ferma: self.studio.cerca(self.motore, self.pannello.dialogo, domanda, ferma))
         self.orale = Orale(self.motore, self.studio, lambda dato: self.pannello.invia("orale", dato))
         self.lettore = Lettore(self.motore, self.studio, self._libero, lambda testo: self.pannello.invia("stato", testo), self._scorda)
         self.traccia = Traccia(self.motore, self.studio, lambda dato: self.pannello.invia("mappa", dato), self.lettore)

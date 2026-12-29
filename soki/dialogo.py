@@ -3,10 +3,11 @@ import base64
 import threading
 import time
 
-from . import apri, conti
-from .motore import Occupato
+from . import apri, conti, lingua
+from .motore import VISTA, Occupato
 
 COPIA = "Copia il testo"  # questa risposta finisce anche negli appunti
+TRADUCI = "Traduci"
 
 
 def immagine_url(png):
@@ -33,29 +34,39 @@ def citando(domanda, citazione):
 
 
 class Dialogo:
-    """`invia(nome, dato)` manda gli eventi alla pagina. `prepara(domanda)` precede ogni domanda: restituisce il materiale
-    da aggiungere, anche vuoto, oppure None se non c'è niente da guardare. Per i pulsanti la domanda è vuota.
+    """`invia(nome, dato)` manda gli eventi alla pagina. `prepara(domanda)` precede ogni domanda: restituisce None se non c'è niente
+    da guardare. Per i pulsanti la domanda è vuota. `cerca(domanda, ferma)`, se c'è, trova intanto il materiale da aggiungere, anche vuoto.
     `concluso(voce, voci)` riceve ogni domanda con la sua risposta: serve a chi le vuole conservare.
     `contati(id, conti)`, se c'è, riceve i conti rifatti di una risposta: si rifanno dopo, senza far aspettare.
     `riprende(domanda, codice)`, se c'è, prende il posto di `prepara` quando si cita una risposta, quella con quel codice.
     `apre(domanda, ferma)`, se c'è, riceve le richieste di aprire un PDF. Restituisce False se era invece una domanda qualsiasi."""
 
-    def __init__(self, motore, invia, sistema, pronte, prepara, copia, concluso=lambda voce, voci: None, contati=None, apre=None, riprende=None):
+    def __init__(self, motore, invia, sistema, pronte, prepara, copia, concluso=lambda voce, voci: None, contati=None, apre=None, riprende=None, cerca=None):
+        self.cerca = cerca
         self.contati, self.apre, self.riprende, self.verifica = contati, apre, riprende or (lambda domanda, codice: prepara(domanda)), threading.Event()
         self.motore, self.invia, self.sistema, self.pronte = motore, invia, sistema, dict(pronte)
         self.prepara, self.copia, self.concluso, self.voci = prepara, copia, concluso, []
         self.messaggi, self.immagine, self.pagina, self.occupata, self.ferma = [], None, None, False, threading.Event()
+        self.inizio = 0, 0  # messaggi e voci che c'erano quando è arrivata questa immagine
         self.blocco = threading.Lock()
 
-    def conversazione(self, immagine, testo, voci=(), pagina=None):
-        """I messaggi prima della prossima domanda. L'immagine sta in un messaggio suo, con ciò che la accompagna: così il modello
-        può leggerlo in anticipo, e quando arriva la domanda resta da leggere solo quella. Le domande su una pagina diversa da `pagina` lo dicono."""
-        messaggi = [{"role": "user", "content": contenuto(testo, immagine)}, {"role": "assistant", "content": "La vedo."}] if immagine else []
+    def _scambi(self, voci, prima=False):
+        """Domande e risposte già fatte, come le rilegge il modello: senza le pagine trovate allora. Quelle di `prima` dicono su che pagina erano."""
+        messaggi = []
         for v in voci:
-            altra = f"(Domanda di prima, su p. {v['pagina']})\n" if v.get("pagina") not in (None, pagina) else ""
-            messaggi += [{"role": "user", "content": contenuto(altra + citando(self.pronte.get(v["domanda"], v["domanda"]), v.get("citazione")), v.get("ritaglio"))},
+            dove = f"(Domanda di prima, su p. {v['pagina']})\n" if prima and v.get("pagina") else ""
+            messaggi += [{"role": "user", "content": contenuto(dove + citando(self.pronte.get(v["domanda"], v["domanda"]), v.get("citazione")), v.get("ritaglio"))},
                          {"role": "assistant", "content": v["risposta"]}]
         return messaggi
+
+    def conversazione(self, immagine, testo, voci=()):
+        """I messaggi prima della prossima domanda: gli scambi di prima, poi l'immagine in un messaggio suo, con ciò che la accompagna. Così il
+        modello può leggerla in anticipo, e la domanda la segue subito: con gli scambi in mezzo rispondeva sulla slide sbagliata."""
+        return self._scambi(voci, True) + ([{"role": "user", "content": contenuto(testo, immagine)}, {"role": "assistant", "content": VISTA}] if immagine else [])
+
+    def alleggerisci(self):
+        """Toglie dalla conversazione le pagine trovate per le domande fatte su questa immagine. Il resto non cambia, quindi non va riletto."""
+        self.messaggi = [*self.messaggi[:self.inizio[0]], *self._scambi(self.voci[self.inizio[1]:])]
 
     def nuova_immagine(self, png, nota=None, voci=(), testo="Ecco l'immagine.", recenti=None, pagina=None):
         """Si riparte da un'immagine nuova, o da nessuna. Con una nota il testo di prima resta leggibile, senza viene tolto.
@@ -64,7 +75,8 @@ class Dialogo:
         stessa = voci is self.voci
         self.immagine, self.pagina = immagine_url(png) if png else None, pagina
         self.voci = voci if stessa else list(voci)
-        self.messaggi = self.conversazione(self.immagine, testo, self.voci if recenti is None else recenti, pagina)
+        self.messaggi = self.conversazione(self.immagine, testo, self.voci if recenti is None else recenti)
+        self.inizio = len(self.messaggi), len(self.voci)
         if not stessa:
             self.invia("pulisci" if nota is None else "nota", nota)
 
@@ -81,20 +93,22 @@ class Dialogo:
                 threading.Thread(target=self._apri, args=(domanda, meglio, self.ferma), daemon=True).start()
                 return True
             scritta = "" if pulsante else domanda
-            materiale = self.riprende(scritta, citata) if citazione else self.prepara(scritta)
-            if materiale is None:
+            if (self.riprende(scritta, citata) if citazione else self.prepara(scritta)) is None:
                 return False
-            testo = (materiale + "\n\nDOMANDA\n" if materiale else "") + citando(self.pronte[domanda] if pulsante else domanda, citazione)
-            nuovo = contenuto(testo, ritaglio)
+            testo = citando(self.pronte[domanda] if pulsante else domanda, citazione)
+            scritta_in = None if pulsante or domanda == RISPIEGA else lingua.riconosci(domanda)
+            if not (pulsante and domanda in (COPIA, TRADUCI)):  # questi hanno già la loro lingua
+                richiamo = lingua.richiamo(scritta_in or lingua.della_chat(self.voci), self.voci)
+                testo += f"\n\n({richiamo})" if richiamo else ""
             voce = {"id": f"{time.time_ns():x}", "domanda": domanda, "ritaglio": ritaglio, **({"citazione": citazione} if citazione else {}),
-                    **({"pagina": self.pagina} if self.pagina else {})}
+                    **({"pagina": self.pagina} if self.pagina else {}), **({"lingua": scritta_in} if scritta_in else {})}
             self.occupata, self.ferma = True, threading.Event()
             self.verifica.set()  # una domanda nuova ha la precedenza sul controllo dei conti di prima
             self.verifica = threading.Event()
         self.invia("occupata", True)
         self.invia("domanda", {"testo": domanda, "ritaglio": ritaglio, "citazione": citazione, "pagina": self.pagina})
         threading.Thread(target=self._rispondi, daemon=True, args=(
-            [*self.messaggi, {"role": "user", "content": nuovo}], "a_fondo" if meglio else "veloce", self.ferma,
+            self.messaggi, scritta, testo, "a_fondo" if meglio else "veloce", self.ferma,
             pulsante and domanda == COPIA, voce, self.verifica)).start()
         return True
 
@@ -113,9 +127,11 @@ class Dialogo:
         if not fatto:
             self.chiedi(domanda, meglio=meglio, apribile=False)
 
-    def _rispondi(self, messaggi, ragionamento, ferma, da_copiare, voce, verifica):
+    def _rispondi(self, messaggi, scritta, chiesto, ragionamento, ferma, da_copiare, voce, verifica):
         testo, motivo, errore = "", None, None
         try:
+            trovato = self.cerca(scritta, ferma) if self.cerca else ""
+            messaggi = [*messaggi, {"role": "user", "content": contenuto((trovato + "\n\nDOMANDA\n" if trovato else "") + chiesto, voce["ritaglio"])}]
             for tipo, pezzo in self.motore.chiedi(messaggi, ragionamento, ferma, self.sistema):
                 if tipo == "testo":
                     testo += pezzo

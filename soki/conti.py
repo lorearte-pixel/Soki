@@ -15,7 +15,7 @@ SECONDI = 15
 MASSIMO = 6  # conti per risposta
 RICHIESTA = r"""Prepara il controllo dei conti della tua ultima risposta. Non rifare i conti e non correggerli: li rifà un programma.
 Elenca solo i risultati di un calcolo che hai scritto nella risposta: numeri, determinanti, autovalori, prodotti di matrici, derivate, integrali,
-limiti, soluzioni, passaggi algebrici. Non elencare definizioni, dati iniziali, ipotesi o formule generali. Al massimo 6, prima i più importanti.
+limiti, soluzioni, passaggi algebrici, e quanti valori stanno a destra o a sinistra di un punto. Non elencare definizioni, dati iniziali, ipotesi o formule generali. Al massimo 6, prima i più importanti.
 Se non ce ne sono, l'elenco è vuoto.
 
 Per ognuno:
@@ -27,10 +27,12 @@ Per ognuno:
 "calcolo" e "scritto" usano la sintassi di SymPy: 2*x, x**2, sqrt(2), exp(-t), pi, I per l'unità immaginaria, Matrix([[1,2],[3,4]]), [1,2] per un elenco
 di soluzioni o autovalori. Il separatore decimale è il punto. Funzioni: det(A), inv(A), transpose(A), trace(A), rank(A), eigenvals(A), expm(A),
 factor(f), expand(f), diff(f,x), integrate(f,x), integrate(f,(x,a,b)), limit(f,x,a), solve(f,x) per f=0, Sum(f,(k,a,b)), sin, cos, tan, asin, acos, atan, atan2, sinh, cosh, tanh,
-log (naturale), log10, Abs, arg, re, im, conjugate, factorial, binomial, gradi(x) da radianti a gradi. Scrivi le matrici per esteso ogni volta.
+log (naturale), log10, Abs, arg, re, im, conjugate, factorial, binomial, gradi(x) da radianti a gradi,
+maggiori([-1,-2],x) e minori([-1,-2],x) per quanti valori dell'elenco sono a destra o a sinistra di x: i valori doppi si ripetono, e per un intervallo x è un suo punto. Scrivi le matrici per esteso ogni volta.
 
 Esempio: se nella risposta c'è "det(A) = 1·4 − 2·3 = −2" scrivi
 {"conti": [{"cosa": "$\\det(A)$", "calcolo": "det(Matrix([[1,2],[3,4]]))", "scritto": "-2", "circa": false}]}
+Se c'è "poli in 2 e 5, a destra di 3 c'è un solo polo" il calcolo è "maggiori([2,5],3)" e scritto "1".
 Rispondi solo con il JSON."""
 FORMATO = {"type": "json_schema", "json_schema": {"name": "conti", "strict": True, "schema": {
     "type": "object", "required": ["conti"], "additionalProperties": False, "properties": {"conti": {"type": "array", "maxItems": MASSIMO, "items": {
@@ -95,10 +97,16 @@ def funzioni():
                 raise NonSo
             return f(*n)
         return con
+    def quanti(verso):
+        def con(elenco, x):
+            if not isinstance(elenco, list) or any(not getattr(v, "is_real", False) or not v.is_number for v in [*elenco, x]):
+                raise NonSo
+            return s.Integer(sum(bool(verso(v, x)) for v in elenco))
+        return con
     tutte = {n: getattr(s, n) for n in ("sqrt", "exp", "log", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "sinh", "cosh", "tanh", "Abs", "arg",
                                        "re", "im", "conjugate", "factor", "expand", "simplify", "diff", "integrate", "limit")}
     return {**tutte, "ln": s.log, "abs": s.Abs, "log10": lambda x: s.log(x) / s.log(10), "gradi": lambda x: x * 180 / s.pi, "solve": risolvi,
-            "Matrix": s.Matrix, "det": quadrata(lambda a: a.det()), "inv": quadrata(lambda a: a.inv()), "trace": quadrata(lambda a: a.trace()),
+            "Matrix": s.Matrix, "maggiori": quanti(lambda a, b: a > b), "minori": quanti(lambda a, b: a < b), "det": quadrata(lambda a: a.det()), "inv": quadrata(lambda a: a.inv()), "trace": quadrata(lambda a: a.trace()),
             "expm": quadrata(lambda a: a.exp()), "rank": lambda a: s.Integer(a.rank()), "transpose": lambda a: a.T,
             "eigenvals": quadrata(lambda a: [v for v, volte in a.eigenvals().items() for _ in range(volte)]),
             "Sum": lambda f, limiti: s.Sum(f, limiti).doit(), "factorial": piccolo(s.factorial), "binomial": piccolo(s.binomial)}

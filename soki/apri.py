@@ -9,8 +9,8 @@ from .corso import parole
 
 QUANTI, LUNGO = 60, 7000  # PDF da elencare al modello, e caratteri dell'elenco
 MASSIMO = 4  # scelte da proporre quando la richiesta è ambigua
-VERBO = r"\b(?:ri)?apri(?:re|resti|r)?(?:mi|ti|ci|me)?(?:l[oaie])?\b"
-COSA = r"\b(?:pdf|file|slides?|lezion[ei]|dispens[ae]|pagin[ae]|capitol[oi]|parte|appunti|documento|browser|chrome|firefox|edge)\b"
+VERBO = r"\b(?:(?:ri)?apri(?:re|resti|r)?(?:mi|ti|ci|me)?(?:l[oaie])?|open(?=\s+(?:up|the|my|it|page|lecture|chapter|slides?|pdf)\b))\b"  # non "open loop"
+COSA = r"\b(?:pdf|file|slides?|lezion[ei]|dispens[ae]|pagin[ae]|capitol[oi]|parte|appunti|documento|browser|chrome|firefox|edge|lectures?|chapter|page|notes)\b"
 SISTEMA = """Lo studente può chiederti di aprire uno dei suoi PDF. Ricevi l'elenco dei PDF, a volte alcune pagine che parlano di
 ciò che chiede, e la sua richiesta. Rispondi solo in JSON:
 - "apri": true se chiede di aprire un PDF o una pagina; false se è una domanda di altro tipo, per esempio "come si apre un file in C?"

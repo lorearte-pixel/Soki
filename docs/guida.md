@@ -116,8 +116,19 @@ fondo c'è "Cambia cartella".
 - Le pagine del corso aperto hanno la precedenza. Quelle degli altri corsi entrano solo se rispondono meglio alla domanda
   scritta; i pulsanti usano solo il corso del PDF aperto.
 - Si può chiedere anche senza slide, per esempio "dove si parla della forma di Jordan?".
-- La ricerca è per parole e dà al modello circa otto pagine per domanda. Se non trova qualcosa, prova con i termini delle slide.
-- Al massimo 500 PDF.
+- La ricerca è per parole e dà al modello fino a una quindicina di pagine per domanda scritta. Prima il modello traduce la domanda nei termini
+  delle slide: "come fa a sapere la porta" cerca anche "port mapper". Puoi scrivere "tau" o "wc" per τ e ω_c. I libri, oltre 300 pagine, hanno
+  posti a parte; raccolte di domande ed esami entrano solo se parli di esami o esercizi.
+- Al massimo 500 PDF. I file dentro uno zip non si leggono: vanno estratti.
+- In certi PDF vecchi il testo si vede bene ma, copiato, esce come ")RQGDPHQWL" invece di "Fondamenti": Soki lo rimette a posto.
+
+### Italiano e inglese
+
+Soki risponde nella lingua in cui scrivi, italiano o inglese, qualunque sia la lingua delle slide. I pulsanti seguono la lingua
+dell'ultima domanda scritta. Per cambiare basta scrivere nell'altra lingua, oppure "in inglese". La ricerca prova i termini in tutte e due,
+quindi una domanda in italiano trova anche i PDF in inglese.
+
+Mappa, riassunti e orale sono in italiano.
 
 ### Scansioni, appunti a mano e figure
 
@@ -200,6 +211,8 @@ Provato con Qwen4 35B, una scheda da 12 GB e 32 GB di RAM: usa circa 18 GB di RA
 | `app.py` | Finestre, tasti rapidi, avvio |
 | `studio.py` | Che cosa si sta guardando, istruzioni di studio |
 | `corso.py` | Lettura dal browser, testo dei PDF, ricerca delle pagine |
+| `termini.py` | Traduce la domanda nei termini delle slide, per la ricerca |
+| `lingua.py` | In che lingua rispondere |
 | `memoria.py` | Conversazioni e appunti |
 | `apri.py` | Sceglie e apre un PDF su richiesta |
 | `conti.py` | Rifà i conti delle risposte |

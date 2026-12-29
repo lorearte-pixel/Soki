@@ -1,6 +1,7 @@
 // Mostra il testo del modello: titoli, elenchi, formule. Usato dal pannello e dalla pagina degli appunti.
 "use strict";
-const TITOLI = { "DALLA SLIDE": "slide", "DAL CORSO": "corso", "IN PIÙ": "piu" };
+const TITOLI = { "DALLA SLIDE": "slide", "DAL CORSO": "corso", "IN PIÙ": "piu",
+  "FROM THE SLIDE": "slide", "FROM THE COURSE": "corso", "EXTRA": "piu" };
 // Ciò che cambia tra le due pagine. I collegamenti sono attivi solo negli appunti, dove li scrive il programma.
 const ganci = { copia: () => {}, rimando: null, collegamenti: false };
 const PEZZI = /(!?\[[^\]\n]*\]\([^)\s]+\)|\*\*[^*\n]+\*\*|(?<![\w*])\*[^*\s](?:[^*\n]*[^*\s])?\*(?![\w*])|`[^`\n]+`|\[(?:[A-Z] )?pp?\. ?\d[^\[\]\n]{0,60}\])/;

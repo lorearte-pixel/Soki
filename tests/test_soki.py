@@ -13,11 +13,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from soki import apri, config, conti, lavoro, mappa, memoria, orale, riassunto, ripasso, scansioni, traccia
+from soki import apri, config, conti, lavoro, lingua, mappa, memoria, orale, riassunto, ripasso, scansioni, termini, traccia
 from soki.app import App, Ponte
-from soki.corso import Archivio, materiale, parole, percorso, posizione, pulisci
-from soki.dialogo import COPIA, RISPIEGA, Dialogo, contenuto, immagine_url
-from soki.motore import SISTEMA, Motore, Occupato, accorcia, corpo, limite, pezzi, senza_cinese, separa
+from soki.corso import Archivio, cifrato, materiale, parole, percorso, posizione, pulisci, segno
+from soki.dialogo import COPIA, RISPIEGA, TRADUCI, Dialogo, contenuto, immagine_url
+from soki.motore import SISTEMA, VISTA, Motore, Occupato, accorcia, corpo, limite, pezzi, senza_cinese, separa
 from soki.studio import Studio, altra_slide, da_rileggere
 from soki.server import Server
 from soki.velo import rettangolo
@@ -261,10 +261,10 @@ class Soki(unittest.TestCase):
         self.assertIn("un pezzo $x$", ultima)
         self.assertNotIn(RISPIEGA, ultima)
         self.assertEqual(d.voci[-1]["citazione"], "un pezzo $x$")
-        # riprendendo da ciò che era salvato, il modello riceve la stessa conversazione
+        # riprendendo da ciò che era salvato gli scambi stanno prima dell'immagine: la domanda nuova la segue subito
         prima = d.messaggi
         d.nuova_immagine(b"x", voci=d.voci)
-        self.assertEqual(d.messaggi, prima)
+        self.assertEqual(d.messaggi, prima[2:] + prima[:2])
         self.assertFalse(d.chiedi("   "))
         self.assertFalse(d.chiedi("vuota"))
 
@@ -274,6 +274,7 @@ class Soki(unittest.TestCase):
                 ("solve(lambda**2+3*lambda+2,lambda)", "[-1,-2]", True), ("solve(x**2-2*x+1,x)", "1", True), ("diff(t*exp(-2*t),t)", "exp(-2*t)*(1+2*t)", False),
                 ("integrate(2*x,x)", "x**2+3", True), ("integrate(2*x,x)", "x**3", False), ("gradi(atan(2))-360", "63.4", True), ("sqrt(2)", "1.41", True),
                 (f"{a}*Matrix([1,1])", "[3,7]", True), (f"{a}*Matrix([1,1])", "[7,3]", False), ("Matrix([[1,0],[0,1]])*Matrix([[a,1],[2,3]])", "Matrix([[a,1],[2,3])", True),
+                ("maggiori([-1,-1,-1],0)", "0", True), ("maggiori([-1,-1,-1],0)", "3", False), ("minori([-1,-3,2],-2)", "1", True), ("maggiori([p,-1],0)", "1", None),
                 # di questi non si dice niente: non calcolano, non si capiscono, oppure non sono matematica
                 ("-2", "-2", None), ("9**9**9", "1", None), ("y = x", "x", None), ("__import__('os').getcwd()", "1", None), ("(1).__class__", "1", None)]
         fatti = {f["cosa"]: f for f in conti.rifai([{"cosa": str(i), "calcolo": k, "scritto": s, "circa": False} for i, (k, s, _) in enumerate(casi)])}
@@ -317,6 +318,9 @@ class Soki(unittest.TestCase):
         self.assertEqual(accorcia(m, 1000), m)
         self.assertEqual(accorcia(m, 260), [m[0], m[1], *m[4:]])
         self.assertEqual(accorcia(m, 1), [m[0], m[1], m[6]])
+        storia = [*m[1:5], m[0], {"role": "assistant", "content": VISTA}, *m[1:4]]  # con gli scambi di prima: la pagina resta sempre
+        self.assertEqual(accorcia(storia, 320), storia[2:])
+        self.assertEqual(accorcia(storia, 1), [*storia[4:6], storia[-1]])
 
     def test_memoria_e_appunti(self):
         foto = immagine_url(png(1, 1, bytes(4)))
@@ -386,6 +390,83 @@ class Soki(unittest.TestCase):
     def test_accenti_e_plurali(self):
         self.assertEqual(pulisci("Propriet`a, `e, perch´e"), "Proprietà, è, perché")
         self.assertEqual(parole("Gli autovalori"), parole("autovalore"))
+
+    def test_lettere_greche_e_sigle(self):
+        self.assertEqual(parole("Come scelgo tau e alfa?"), parole("τ α"))
+        self.assertEqual(parole("cos'è wc"), parole("ωc"))
+        self.assertEqual(parole("|L(jw)|"), parole("L(jω)"))
+        self.assertIn("cos", parole("cos(x)"))
+        self.assertIn("mf", parole("dammi la formula di Mf"))
+        self.assertIn("ip", parole("l'indirizzo IP"))
+        self.assertEqual(parole("quando è che lo posso usare?"), [])
+
+    def test_posti_per_libri_ed_esami(self):
+        a = self.archivio(self.radice, Reti={"slide.pdf": ["Introduzione", *(f"argomento {c}{c}{c} protocollo finestra" for c in "abcd"), "Porta servizio registro mapper"],
+                                             "libro.pdf": [f"protocollo finestra capitolo {c}{d}x" for c in "abcdefghijklmnop" for d in "abcdefghijklmnopqrst"],
+                                             "Domande.pdf": ["protocollo finestra domanda"]})
+        d = a.aggiorna(self.radice / "Reti" / "slide.pdf")
+
+        def file(domanda, termini=()):
+            return [p.documento.file.stem for p in a.collegate(d.pagine[0], domanda, 5, termini)]
+        trovate = file("protocollo finestra")
+        self.assertEqual((trovate.count("slide"), trovate.count("libro"), trovate.count("Domande")), (4, 2, 0))
+        self.assertIn("Domande", file("un esercizio d'esame su protocollo finestra"))
+        # i termini del modello portano una pagina che le parole della domanda non trovano, senza togliere le altre
+        self.assertNotIn(6, [p.numero for p in a.collegate(d.pagine[0], "protocollo", 1)])
+        con = a.collegate(d.pagine[0], "protocollo", 1, ["port mapper"])
+        self.assertIn(6, [p.numero for p in con])
+        self.assertTrue(set(a.collegate(d.pagine[0], "protocollo", 1)) <= set(con))
+
+    def test_aprire_un_pdf_in_inglese(self):
+        for testo, atteso in (("open the lecture on RPC", True), ("can you open page 12?", True), ("what is an open loop?", False), ("is an open set closed?", False)):
+            self.assertIs(apri.possibile(testo), atteso, testo)
+
+    def test_lingua_della_domanda(self):
+        for testo, atteso in (("Cosa vuol dire questa formula?", "it"), ("What does this formula mean?", "en"), ("cos'è lo stub?", "it"), ("what's a stub?", "en"),
+                              ("spiegami il deadlock e il race condition", "it"), ("explain eigenvalues", "en"), ("perché?", "it"), ("why?", "en"),
+                              ("come funziona fork() in C?", "it"), ("$the a of$ perché", "it"), ("ora in inglese", "en"), ("now translate it into Italian", "it"), ("come si dice in inglese?", "it"), ("$x^2$", None), ("RPC", None), ("", None)):
+            self.assertEqual(lingua.riconosci(testo), atteso, testo)
+        it, en, muta = {"lingua": "it"}, {"lingua": "en"}, {}
+        self.assertEqual([lingua.della_chat(v) for v in ([], [muta], [en, muta], [en, it, muta])], ["it", "it", "en", "it"])
+        self.assertEqual([lingua.richiamo("it", v) for v in ([], [it])], ["", ""])  # in italiano non si aggiunge niente
+        self.assertEqual((lingua.richiamo("it", [en]), lingua.richiamo("en", [])), (lingua.ITALIANO, lingua.INGLESE))
+
+    def test_il_dialogo_segue_la_lingua_dello_studente(self):
+        class Finto:
+            def chiedi(self, messaggi, *a):
+                visti.append(messaggi[-1]["content"])
+                yield "testo", "r"
+        visti = []
+        d = Dialogo(Finto(), lambda *a: None, "s", (("Spiega", "Spiegami"), (TRADUCI, "Traduci tutto")), lambda _: "", None)
+        for domanda, pulsante in (("che cos'è?", False), ("what is it?", False), ("Spiega", True), (TRADUCI, True), ("RPC", False), ("e in italiano?", False)):
+            self.assertTrue(d.chiedi(domanda, pulsante))
+            fine = time.time() + 5
+            while d.occupata and time.time() < fine:
+                time.sleep(0.01)
+        self.assertEqual([lingua.INGLESE in v for v in visti], [False, True, True, False, True, False])
+        self.assertEqual([lingua.ITALIANO in v for v in visti], [False] * 5 + [True])
+        self.assertEqual([v.get("lingua") for v in d.voci], ["it", "en", None, None, None, "it"])
+
+    def test_testo_spostato_dei_pdf_senza_corrispondenze(self):
+        def chiaro(t):
+            return "".join(segno(ord(c)) for c in t)
+        self.assertEqual(chiaro(")RQGDPHQWL\x03GL\x03,QIRUPDWLFD"), "Fondamenti di Informatica")
+        self.assertEqual(chiaro("O¶XWHQWH\x03SXz"), "l’utente può")
+        for t, atteso in ((")RQGDPHQWL\x03GL", True), ("O¶XWHQWH\x03SXz", True), ("Fondamenti di", False), ("PROGRAMMI APPLICATIVI E SISTEMA", False), ("TCP", False),
+                          ("XXX\x12\x13X", False), ("1+11=2", False), ("", False)):
+            self.assertIs(cifrato(t), atteso, t)
+
+    def test_termini_scritti_dal_modello(self):
+        class Finto:
+            def decidi(self, messaggi, *a):
+                self.visti = messaggi
+                return self.dice
+        m, prima = Finto(), [{"role": "user", "content": "slide"}]
+        for dice, attesi in (('{"termini": ["port mapper", 3]}', ["port mapper"]), ("", []), ("[]", []), ('{"altro": 1}', [])):
+            m.dice = dice
+            self.assertEqual(termini.trova(m, prima, "come sa la {porta}?", threading.Event(), "s"), attesi)
+        self.assertEqual(m.visti[:-1], prima)  # la slide già letta non va riletta
+        self.assertIn("come sa la {porta}?", m.visti[-1]["content"])
 
     def archivio(self, radice, **corsi):
         """Una cartella finta: Corso={"file.pdf": ["testo pagina 1", ...]}. I testi stanno nei file stessi."""
@@ -472,17 +553,35 @@ class Soki(unittest.TestCase):
                     time.sleep(0.01)
                 self.assertEqual(visti[-1][:-1], letti)
                 return visti[-1][-1]["content"]
+            cercati = []
+
+            class Traduce:
+                def decidi(self, messaggi, *a):
+                    cercati.append(messaggi)
+                    return '{"termini": ["resistenza"]}'
+            d.cerca = lambda q, ferma: studio.cerca(Traduce(), d, q, ferma)
             aperta = (file, 2)
             self.assertEqual(chiedi("Spiega", True), "Spiegami")
             self.assertIn("[p. 1]", visti[-1][0]["content"][1]["text"])  # le pagine vicine stanno con la slide
             self.assertIn("p. 1", studio.fonti["sigle"])
+            self.assertEqual(cercati, [])  # i pulsanti usano le pagine vicine, già lette
             self.assertTrue(chiedi("e il circuito elettrico?").endswith("e il circuito elettrico?"))
+            with patch("soki.studio.materiale", return_value=("[p. 5]\ntesto", ["p. 5"])):
+                self.assertIn("La slide aperta è [p. 2], l'immagine che hai già visto.", studio.cerca(Traduce(), d, "circuito", threading.Event()))
+            cercati.pop()
+            self.assertEqual(cercati[0][:-1], visti[-1][:-1])
+            # una chat piena lascia le pagine date per le domande di prima, non le domande
+            slide, d.messaggi[4] = d.messaggi[:2], {"role": "user", "content": "pagine trovate\n\nDOMANDA\ne il circuito elettrico?"}
+            with patch("soki.studio.PIENA", 10):
+                studio.guarda(d, "x")
+            self.assertEqual(d.messaggi[:2], slide)  # già letta: non cambia
+            self.assertEqual([m["content"] for m in d.messaggi[2::2]], ["Spiegami", "e il circuito elettrico?"])
             aperta = (file, 4)
             chiedi("Spiega", True)
             # la chat è una sola per il PDF: cambiando slide continua, e le domande di prima dicono di quale pagina erano
             self.assertEqual(len(visti[-1]), 7)
-            self.assertTrue(visti[-1][2]["content"].startswith("(Domanda di prima, su p. 2)"))
-            self.assertIn("[p. 4]", visti[-1][0]["content"][1]["text"])
+            self.assertTrue(visti[-1][0]["content"].startswith("(Domanda di prima, su p. 2)"))
+            self.assertIn("[p. 4]", visti[-1][4]["content"][1]["text"])  # la slide sta subito prima della domanda
             self.assertEqual([n for n, _ in eventi].count("riprendi"), 1)
             aperta = (file, 2)
             chiedi("ancora")

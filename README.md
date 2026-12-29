@@ -7,7 +7,7 @@
 **A local AI study companion for Windows.** Soki sits next to your lecture slides, sees the page you are on, searches the rest of
 your course PDFs, and explains it with typeset formulas and links back to the source pages. The model runs on your own PC.
 
-The interface is in Italian. 🇮🇹 [Guida completa in italiano](docs/guida.md)
+The interface is in Italian; answers come in the language you write in, Italian or English. 🇮🇹 [Guida completa in italiano](docs/guida.md)
 
 ![A sample slide next to the Soki panel, which works through a numerical example and checks its calculations](docs/immagini/pannello.png)
 
@@ -23,6 +23,7 @@ panel were rendered separately and placed side by side.</sub>
 - **Maps a course.** It splits the PDFs into topics and parts. You can correct the map, and your corrections survive when a PDF is
   renamed or gains slides.
 - **Helps you revise.** Lecture summaries, a simulated oral exam based on your own question sheets, and spaced repetition.
+- **Works across two languages.** Ask in Italian or English and get the answer in the same language, whatever language the slides are in.
 - **Reads scans and handwriting.** Pages without text are transcribed in the background so that search can find them.
 
 ## How it works

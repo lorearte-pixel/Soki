@@ -1,4 +1,5 @@
 """Il PDF aperto nel browser: quale file, a che pagina, e quali altre pagine del corso c'entrano. Tutto in locale."""
+import ctypes
 import hashlib
 import math
 import re
@@ -6,11 +7,13 @@ import threading
 import time
 import unicodedata
 from collections import Counter
+from itertools import zip_longest
 from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import url2pathname
 
 import pypdfium2
+import pypdfium2.raw as pdfium
 
 from . import memoria
 from .windows import png
@@ -23,7 +26,19 @@ POCO = 60  # caratteri: una pagina con meno testo è una scansione, una figura o
 GENERICHE = {"downloads", "download", "desktop", "documents", "documenti", "onedrive", "temp", "tmp"}
 COMUNI = set("""alla alle allo anche come con cosa cui dal dalla dalle dei del della delle dello dove due era essere fare gli hanno
 nel nella nelle non ogni per perche piu puo quale quali quando quella quello questa questo qui sia sono sua sul sulla suo tra
-una uno viene dice dire dove parla parlato significa spiega spiegami spiegato trova trovo vuol the and for with that this from are""".split())
+una uno viene dice dire dove parla parlato significa spiega spiegami spiegato trova trovo vuol the and for with that this from are
+al co da de di ed es ha ho il io la le lo ma mi ne od ok re se si su ti tu un vi as at be by do he if in is it me my no of on or so to us we ad an ci
+che chi slide pagina idea concetto principale quell dell nell all sull dall quand quando quanto quanti quanta quindi allora invece ancora sempre solo proprio insieme rispetto dopo prima molto
+tanto tanti troppo meno essere stato stata sono volta volte esempio differenza formula formule pezzo mio mia miei tuo tua scelgo scegliere serve servono
+usa usano usare usato succede fanno fatto faccio puoi puo potrei posso devo deve dovrei dammi ricordo capito capisco arriva significano vuole vogliono
+what how why when where which who does did can could should would will explain tell show about between difference example using use used into than then
+there their they you your have has not but was were been its these those give mean means work works question answer page""".split())
+LIBRO = 300  # pagine: un PDF più lungo è un libro, e non deve prendere il posto delle slide
+PROVE = re.compile(r"domand|(?<![a-z])oral[ei](?![a-z])|esami|appell")  # raccolte di domande ed esami: hanno le parole giuste ma non le spiegazioni
+CHIEDE_PROVE = re.compile(r"esam|eserciz|domand|appell|orale|compit|prova", re.I)
+GRECO = dict(zip("αβγδεζηθικλμνξοπρστυφχψω", "alfa beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega".split()))
+GRECO |= {"\u00b5": "mu", "ς": "sigma", "ϕ": "phi", "ϵ": "epsilon", "ϑ": "theta", "⋆": "star", "∞": "infinito"}
+GRAFIE = {"alpha": "alfa", "fi": "phi", "teta": "theta"}
 _pdfium = threading.Lock()  # pdfium non si può usare da due thread insieme
 
 
@@ -104,9 +119,15 @@ def pulisci(testo):
 
 
 def parole(testo):
-    piano = "".join(c for c in unicodedata.normalize("NFD", testo.lower()) if not unicodedata.combining(c))
-    trovate = [p for p in re.findall(r"[a-z]{3,}", piano) if p not in COMUNI]
-    return [p.rstrip("aeiou") if len(p) > 4 else p for p in trovate]  # autovalore e autovalori sono la stessa parola
+    """Le parole che contano per cercare. "τ" e "tau" sono la stessa, come "ωc" e "wc": sulla tastiera le lettere greche non ci sono."""
+    testo = re.sub(r"\bcos['’]", " ", testo.lower())  # "cos'è" non è un coseno
+    testo = "".join(f" {GRECO[c]} " if c in GRECO else c for c in testo)
+    piano = "".join(c for c in unicodedata.normalize("NFD", testo) if not unicodedata.combining(c))
+    piano = re.sub(r"\bj?w(c|n|pi)?\b", lambda m: f" omega {m[1] or ''}", piano)
+    piano = re.sub(r"\b(mu|tau|omega|alfa|phi|xi)([a-z]|star)\b", r" \1 ", piano)  # "mud" è μ con un pedice
+    trovate = [GRAFIE.get(p, p) for p in re.findall(r"[a-z]{2,}", piano) if p not in COMUNI]
+    # autovalore e autovalori sono la stessa parola, come procedure e procedures
+    return [re.sub(r"(?<=[^s])s$", "", p).rstrip("aeiou") if len(p) > 4 else p for p in trovate]
 
 
 class Pagina:
@@ -274,15 +295,21 @@ class Archivio:
         totale = sum(self.peso.get(p, ignota) for p in chieste)
         return sum(self.peso.get(p, 0) for p in chieste if p in pagina.conta) / totale if totale else 0
 
-    def collegate(self, qui=None, domanda="", quante=5):
-        """Le pagine utili a una domanda. Con una pagina aperta: quelle intorno, le più vicine del corso e, solo se rispondono
-        meglio, quelle di altri corsi. Senza, le migliori di tutto l'archivio."""
+    def collegate(self, qui=None, domanda="", quante=5, termini=()):
+        """Le pagine utili a una domanda. Con una pagina aperta: quelle intorno, le più vicine del corso (due posti sono per i libri) e,
+        solo se rispondono meglio, quelle di altri corsi. Senza, le migliori di tutto l'archivio.
+        `termini` sono i nomi tecnici di ciò che si chiede: le pagine che trovano si alternano a quelle della domanda."""
+        if termini:
+            trovate = self.collegate(qui, " ".join([domanda, *termini] if qui else termini), quante), self.collegate(qui, domanda, quante)
+            return list(dict.fromkeys(p for coppia in zip_longest(*trovate) for p in coppia if p))
         chieste = Counter(set(parole(domanda)))
         visti, utili = {qui.contenuto} if qui else set(), []
         for p in (p for d in self.documenti for p in d.pagine):
             if p.superata or not p.lunga or p is qui or p.contenuto in visti:
                 continue  # lo stesso PDF in due cartelle non deve occupare due posti
             if qui and p.documento is qui.documento and (contenuta(p, qui) or contenuta(qui, p)):
+                continue
+            if qui and p.documento is not qui.documento and PROVE.search(p.documento.nome.lower()) and not CHIEDE_PROVE.search(domanda):
                 continue
             visti.add(p.contenuto)
             utili.append(p)
@@ -294,23 +321,59 @@ class Archivio:
         stesso = [p for p in utili if p.documento is qui.documento]
         intorno = [p for p in stesso if p.numero < qui.numero][-2:] + [p for p in stesso if p.numero > qui.numero][:1]
         del_corso = [p for p in utili if p.documento.materia == qui.documento.materia]
-        cercate = Counter({p: 1 for p in qui.conta})
-        cercate.update({p: 5 for p in chieste})  # ciò che si chiede conta più di ciò che si vede
-        scelte = migliori([p for p in del_corso if p not in intorno], cercate, quante)
+        cercate = chieste or Counter(set(qui.conta))
+        libero = [p for p in del_corso if p not in intorno]
+        scelte = migliori([p for p in libero if len(p.documento.pagine) <= LIBRO], cercate, quante)
+        libri = migliori([p for p in libero if len(p.documento.pagine) > LIBRO], cercate, 2)
         if not chieste:
-            return intorno + scelte
+            return intorno + scelte + libri
         soglia = max((self._punti(p, chieste) for p in [qui, *del_corso]), default=0)
         altrove = [p for p in utili if p.documento.materia != qui.documento.materia
                    and self._punti(p, chieste) > soglia and self._copre(p, chieste) >= 0.6]
         fuori = qui.documento.materia.startswith("fuori:")
-        return scelte[:3] + migliori(altrove, chieste, 5 if fuori else 2) + intorno + scelte[3:]
+        return scelte[:3] + migliori(altrove, chieste, 5 if fuori else 2) + scelte[3:] + libri + intorno
+
+
+def segno(codice):
+    """Il carattere che sta al posto `codice` nell'ordine in cui i font di Windows tengono i loro disegni."""
+    return chr(codice + 29) if codice < 98 else bytes([codice + 30]).decode("mac_roman").replace("‘", "’") if codice < 226 else ""
+
+
+def cifrato(testo):
+    """Vero se il testo di un font è fatto di posizioni invece che di lettere: ")RQGDPHQWL" sta per "Fondamenti"."""
+    codici = [ord(c) for c in testo if ord(c) < 256]
+    lettere = [c.lower() for c in map(segno, codici) if c.isalpha()]
+    return (sum(c.islower() for c in testo) <= 0.3 * len(testo) and len(set(lettere)) > 2  # i simboli grandi, come le sommatorie, sono pochi e uguali
+            and len(lettere) >= 0.6 * sum(c > 3 for c in codici) and sum(c in "aeiouàèéìòù" for c in lettere) >= 0.25 * len(lettere))
+
+
+def testi(pagine):
+    """Il testo di alcune pagine. Certi PDF non dicono a che lettera corrisponde ogni segno di un font: a schermo si vedono bene, ma il
+    testo esce spostato, con i caratteri di controllo al posto degli spazi. Qui torna leggibile."""
+    pagine = [p.get_textpage() for p in pagine]
+    grezzi = [p.get_text_range() for p in pagine]
+    if not any(re.search(r"[\x03-\x08\x0b\x0c\x0e-\x1f]", t) for t in grezzi):
+        return grezzi
+    segnati, font, nome = [], {}, ctypes.create_string_buffer(200)
+    for p in pagine:
+        segni = []
+        for i in range(p.count_chars()):
+            c, suo = chr(pdfium.FPDFText_GetUnicode(p.raw, i)), None
+            if pdfium.FPDFText_HasUnicodeMapError(p.raw, i) == 1:
+                pdfium.FPDFText_GetFontInfo(p.raw, i, nome, 200, ctypes.c_int())
+                suo = nome.value
+                font[suo] = font.get(suo, "") + c
+            segni.append((c, suo))
+        segnati.append(segni)
+    da_spostare = {n for n, t in font.items() if cifrato(t) and not re.search(rb"EX\d|MSAM|MSBM", n)}  # quelli sono i simboli grandi di LaTeX
+    return ["".join(segno(ord(c)) if suo in da_spostare else c for c, suo in segni) for segni in segnati] if da_spostare else grezzi
 
 
 def leggi(file):
     with _pdfium:
         documento = pypdfium2.PdfDocument(file)
         try:
-            return [p.get_textpage().get_text_range() for p in documento]
+            return testi(documento)
         finally:
             documento.close()
 
@@ -319,7 +382,7 @@ def testo_pagina(file, numero):
     with _pdfium:
         documento = pypdfium2.PdfDocument(file)
         try:
-            return pulisci(documento[numero - 1].get_textpage().get_text_range())
+            return pulisci(testi([documento[numero - 1]])[0])
         finally:
             documento.close()
 
