@@ -258,15 +258,17 @@ class Motore:
             self.uso = uso  # sfogliare le slide non conta come usare il modello
             self.blocco.release()
 
-    def verifica(self, messaggi, ferma, sistema):
-        """I conti dell'ultima risposta da rifare, scritti dal modello. Non lo accende apposta e non dà avvisi: è un di più."""
+    def verifica(self, messaggi, ferma, sistema, dubbi=None):
+        """I conti dell'ultima risposta da rifare, scritti dal modello, oppure i `dubbi`, cioè quelli che non tornano, trascritti di nuovo.
+        Non lo accende apposta e non dà avvisi: è un di più."""
         with self._turno():
             if not self.server or ferma.is_set():
                 return []
-            richiesta = [*messaggi, {"role": "user", "content": conti.RICHIESTA}]
-            testo = "".join(p for tipo, p in self._manda(richiesta, "veloce", ferma, sistema, altro={"response_format": conti.FORMATO, "temperature": 0})
+            domanda, formato = conti.da_riguardare(dubbi) if dubbi else (conti.RICHIESTA, conti.FORMATO)
+            richiesta = [*messaggi, {"role": "user", "content": domanda}]
+            testo = "".join(p for tipo, p in self._manda(richiesta, "veloce", ferma, sistema, altro={"response_format": formato, "temperature": 0})
                             if tipo == "testo")
-        return [] if ferma.is_set() else conti.leggi(testo)
+        return [] if ferma.is_set() else conti.riscritti(testo, dubbi) if dubbi else conti.leggi(testo)
 
     def decidi(self, domanda, ferma, sistema, formato=None, ragionamento="veloce", fondo=False, tetto=None):
         """Una risposta fuori dalla conversazione, in JSON se c'è un `formato`. `domanda` è un testo o già una lista di messaggi.

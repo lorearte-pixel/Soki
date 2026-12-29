@@ -9,10 +9,19 @@ import subprocess
 import sys
 
 from .config import RADICE
+from .schema import TESTO, VERO, lista, oggetto, schema
 from .windows import chiudi_con_me
 
 SECONDI = 15
 MASSIMO = 6  # conti per risposta
+SINTASSI = r"""Sintassi di SymPy: 2*x, x**2, sqrt(2), exp(-t), pi, I per l'unità immaginaria, Matrix([[1,2],[3,4]]), [1,2] per un elenco
+di soluzioni o autovalori. Il separatore decimale è il punto. Funzioni: det(A), inv(A), transpose(A), trace(A), rank(A), eigenvals(A), expm(A),
+factor(f), expand(f), diff(f,x), integrate(f,x), integrate(f,(x,a,b)), limit(f,x,a), solve(f,x) per f=0, Sum(f,(k,a,b)), sin, cos, tan, asin, acos, atan, atan2, sinh, cosh, tanh,
+log (naturale), log10, Abs, arg, re, im, conjugate, factorial, binomial.
+Gli angoli sono in radianti: sin, cos e tan di un angolo in gradi si scrivono sin(radianti(30)); gradi(x) porta in gradi un risultato in radianti, come gradi(atan(2)).
+Numeri complessi con I, mai j. Copia i segni dei dati come stanno nella risposta.
+Altre funzioni:
+maggiori([-1,-2],x) e minori([-1,-2],x) per quanti valori dell'elenco sono a destra o a sinistra di x: i valori doppi si ripetono, e per un intervallo x è un suo punto. Scrivi le matrici per esteso ogni volta."""
 RICHIESTA = r"""Prepara il controllo dei conti della tua ultima risposta. Non rifare i conti e non correggerli: li rifà un programma.
 Elenca solo i risultati di un calcolo che hai scritto nella risposta: numeri, determinanti, autovalori, prodotti di matrici, derivate, integrali,
 limiti, soluzioni, passaggi algebrici, e quanti valori stanno a destra o a sinistra di un punto. Non elencare definizioni, dati iniziali, ipotesi o formule generali. Al massimo 6, prima i più importanti.
@@ -24,20 +33,22 @@ Per ognuno:
 - "scritto": il risultato copiato esattamente dalla tua risposta, anche se ora ti sembra sbagliato;
 - "circa": true se nella risposta è arrotondato.
 
-"calcolo" e "scritto" usano la sintassi di SymPy: 2*x, x**2, sqrt(2), exp(-t), pi, I per l'unità immaginaria, Matrix([[1,2],[3,4]]), [1,2] per un elenco
-di soluzioni o autovalori. Il separatore decimale è il punto. Funzioni: det(A), inv(A), transpose(A), trace(A), rank(A), eigenvals(A), expm(A),
-factor(f), expand(f), diff(f,x), integrate(f,x), integrate(f,(x,a,b)), limit(f,x,a), solve(f,x) per f=0, Sum(f,(k,a,b)), sin, cos, tan, asin, acos, atan, atan2, sinh, cosh, tanh,
-log (naturale), log10, Abs, arg, re, im, conjugate, factorial, binomial, gradi(x) da radianti a gradi,
-maggiori([-1,-2],x) e minori([-1,-2],x) per quanti valori dell'elenco sono a destra o a sinistra di x: i valori doppi si ripetono, e per un intervallo x è un suo punto. Scrivi le matrici per esteso ogni volta.
+"calcolo" e "scritto" si scrivono così. {sintassi}
 
 Esempio: se nella risposta c'è "det(A) = 1·4 − 2·3 = −2" scrivi
 {"conti": [{"cosa": "$\\det(A)$", "calcolo": "det(Matrix([[1,2],[3,4]]))", "scritto": "-2", "circa": false}]}
 Se c'è "poli in 2 e 5, a destra di 3 c'è un solo polo" il calcolo è "maggiori([2,5],3)" e scritto "1".
-Rispondi solo con il JSON."""
-FORMATO = {"type": "json_schema", "json_schema": {"name": "conti", "strict": True, "schema": {
-    "type": "object", "required": ["conti"], "additionalProperties": False, "properties": {"conti": {"type": "array", "maxItems": MASSIMO, "items": {
-        "type": "object", "required": ["cosa", "calcolo", "scritto", "circa"], "additionalProperties": False, "properties": {
-            "cosa": {"type": "string"}, "calcolo": {"type": "string"}, "scritto": {"type": "string"}, "circa": {"type": "boolean"}}}}}}}}
+Rispondi solo con il JSON.""".replace("{sintassi}", SINTASSI)
+RIGUARDA = r"""Trascrivi per un programma di matematica come si calcolano questi risultati della tua ultima risposta. Non rifare i conti: li rifà il programma.
+
+{elenco}
+
+Per ognuno, sotto il suo numero, scrivi in "calcolo" l'operazione che porta al risultato partendo dai dati: dati e segni come stanno nella risposta, senza usare
+il risultato stesso, e tutto il risultato, non una parte sola. Se nella risposta l'operazione o il risultato ti sembrano sbagliati, scrivi l'operazione giusta.
+"calcolo" è una sola espressione: niente uguali, righe, nomi definiti a parte o risultato in fondo.
+{sintassi}
+Rispondi solo con il JSON.""".replace("{sintassi}", SINTASSI)
+FORMATO = schema(conti=lista(oggetto(cosa=TESTO, calcolo=TESTO, scritto=TESTO, circa=VERO), MASSIMO))
 
 
 def possibili(testo):
@@ -54,8 +65,39 @@ def leggi(testo):
         return []
 
 
+def da_riguardare(dubbi):
+    """(domanda, formato) per far scrivere di nuovo come si calcolano i conti che non tornano, senza dire che non tornano: il modello
+    aggiusterebbe il risultato e l'errore sparirebbe. Sotto chiavi numerate, perché in un elenco perde il conto."""
+    elenco = "\n".join(f"{i}. {d['cosa']}" for i, d in enumerate(dubbi, 1))
+    return RIGUARDA.replace("{elenco}", elenco), schema(**{str(i): oggetto(calcolo=TESTO) for i in range(1, len(dubbi) + 1)})
+
+
+def riscritti(testo, dubbi):
+    """I `dubbi` con il calcolo scritto di nuovo. Il risultato resta quello della risposta."""
+    try:
+        dati = json.loads(testo[testo.index("{"):testo.rindex("}") + 1])
+        return [{**d["conto"], "calcolo": str(dati[str(i)]["calcolo"])} for i, d in enumerate(dubbi, 1)]
+    except (ValueError, KeyError, TypeError):
+        return []
+
+
+def confermati(fatti, ancora):
+    """Un conto che non torna si segnala solo se non torna nemmeno con il calcolo scritto di nuovo: altrimenti di solito ha sbagliato chi
+    l'ha trascritto, e non si dice niente. `ancora` sono i conti riscritti, nell'ordine di quelli che non tornavano."""
+    secondi = {f["n"]: f for f in rifai(ancora)}
+    dubbi = [f["n"] for f in fatti if not f["torna"]]
+    esito = []
+    for f in fatti:
+        if not f["torna"]:
+            f = secondi.get(dubbi.index(f["n"]), f)  # riscritto in modo illeggibile: vale il primo
+            if f["torna"]:
+                continue
+        esito.append(f)
+    return esito
+
+
 def rifai(conti):
-    """[{"cosa", "torna": True | False, "scritto", "giusto"}], solo per i conti che si sono potuti rifare."""
+    """[{"n", "cosa", "conto", "torna": True | False, "scritto", "giusto"}], solo per i conti che si sono potuti rifare."""
     if not conti:
         return []
     processo = subprocess.Popen([sys.executable, "-m", "soki.conti"], cwd=RADICE, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -97,29 +139,47 @@ def funzioni():
                 raise NonSo
             return f(*n)
         return con
+
     def quanti(verso):
         def con(elenco, x):
             if not isinstance(elenco, list) or any(not getattr(v, "is_real", False) or not v.is_number for v in [*elenco, x]):
                 raise NonSo
             return s.Integer(sum(bool(verso(v, x)) for v in elenco))
         return con
+
     tutte = {n: getattr(s, n) for n in ("sqrt", "exp", "log", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "sinh", "cosh", "tanh", "Abs", "arg",
                                        "re", "im", "conjugate", "factor", "expand", "simplify", "diff", "integrate", "limit")}
-    return {**tutte, "ln": s.log, "abs": s.Abs, "log10": lambda x: s.log(x) / s.log(10), "gradi": lambda x: x * 180 / s.pi, "solve": risolvi,
+    return {**tutte, "ln": s.log, "abs": s.Abs, "log10": lambda x: s.log(x) / s.log(10), "gradi": lambda x: x * 180 / s.pi, "radianti": lambda x: x * s.pi / 180, "solve": risolvi,
             "Matrix": s.Matrix, "maggiori": quanti(lambda a, b: a > b), "minori": quanti(lambda a, b: a < b), "det": quadrata(lambda a: a.det()), "inv": quadrata(lambda a: a.inv()), "trace": quadrata(lambda a: a.trace()),
             "expm": quadrata(lambda a: a.exp()), "rank": lambda a: s.Integer(a.rank()), "transpose": lambda a: a.T,
             "eigenvals": quadrata(lambda a: [v for v, volte in a.eigenvals().items() for _ in range(volte)]),
             "Sum": lambda f, limiti: s.Sum(f, limiti).doit(), "factorial": piccolo(s.factorial), "binomial": piccolo(s.binomial)}
 
 
+def variabili(testo):
+    """Le lettere rispetto a cui si deriva, si integra, si somma o si risolve."""
+    dove = [a for n in ast.walk(ast.parse(testo, mode="eval")) if isinstance(n, ast.Call) and getattr(n.func, "id", "") in ("diff", "integrate", "limit", "solve", "Sum")
+            for a in n.args[1:]]
+    return {(a.elts[0] if isinstance(a, ast.Tuple) and a.elts else a).id for a in dove if isinstance(a.elts[0] if isinstance(a, ast.Tuple) and a.elts else a, ast.Name)}
+
+
+def lettere(v):
+    import sympy as s
+    return set().union(*map(lettere, v)) if isinstance(v, (list, tuple)) else v.free_symbols if isinstance(v, (s.Expr, s.MatrixBase)) else set()
+
+
 def espressione(testo, note):
     """Da testo a oggetto di SymPy, un pezzo alla volta. Tutto ciò che non è previsto è un NonSo."""
     import sympy as s
     costanti = {"pi": s.pi, "I": s.I, "E": s.E, "oo": s.oo}
+    if "j" not in variabili(testo):  # l'unità immaginaria degli ingegneri, se non è l'indice di una somma
+        costanti["j"] = s.I
 
     def fai(n):
         if isinstance(n, ast.Constant) and type(n.value) in (int, float):
             return s.Rational(ast.get_source_segment(testo, n)) if type(n.value) is float else s.Integer(n.value)
+        if isinstance(n, ast.Constant) and type(n.value) is complex:
+            return s.Rational(ast.get_source_segment(testo, n)[:-1]) * s.I
         if isinstance(n, ast.Name):
             if n.id in note:
                 raise NonSo
@@ -246,6 +306,7 @@ def mostra(v, decimali=False):
 
 
 def controlla(conto, note):
+    import sympy as s
     scritto, calcolo = sistema(conto["scritto"]), sistema(conto["calcolo"])
     if banale(scritto, calcolo):
         raise NonSo
@@ -261,14 +322,24 @@ def controlla(conto, note):
         torna = uguali(a, b, margine)
         if not torna and "gradi" in calcolo and not isinstance(b, list):  # -145° e 215° sono lo stesso angolo
             torna = uguali(a, b + 360, margine) or uguali(a, b - 360, margine)
-    return {"cosa": conto["cosa"], "torna": torna, "scritto": mostra(a, "." in scritto), "giusto": mostra(b)}
+        if not torna and isinstance(corpo, ast.Call) and corpo.func.id in ("maggiori", "minori"):  # "a sinistra di -3" detto di un polo in -3: conta o no?
+            elenco, x = (espressione(ast.get_source_segment(calcolo, n), note) for n in corpo.args)
+            torna = uguali(a, note[corpo.func.id](elenco, x + s.Rational(1 if corpo.func.id == "minori" else -1, 10 ** 9)), margine)
+        semplici = isinstance(a, s.Expr) and isinstance(b, s.Expr)
+        if not torna and semplici and re.search(r"attenua|ritardo|diminui|perdita|\bcala", conto["cosa"].lower()):  # "attenua di 20 dB" è -20
+            torna = uguali(-a, b, margine)
+        if not torna and isinstance(corpo, ast.List) and len(b) == 2 and isinstance(a, s.Expr) and a.has(s.I) and not any(getattr(v, "has", lambda _: True)(s.I) for v in b):
+            torna = uguali(s.re(a), b[0], margine) and uguali(s.Abs(s.im(a)), s.Abs(b[1]), margine)  # parte reale e parte immaginaria calcolate a parte
+        if not torna and not lettere(a) and {str(x) for x in lettere(b)} - variabili(calcolo):
+            raise NonSo  # nel calcolo è rimasta una lettera senza valore: il numero non si può confrontare
+    return {"cosa": conto["cosa"], "conto": {k: conto.get(k) for k in ("cosa", "calcolo", "scritto", "circa")}, "torna": torna, "scritto": mostra(a, "." in scritto), "giusto": mostra(b)}
 
 
 def main():
     note = funzioni()
-    for conto in json.load(sys.stdin.buffer):
+    for n, conto in enumerate(json.load(sys.stdin.buffer)):
         try:
-            print(json.dumps(controlla(conto, note)), flush=True)
+            print(json.dumps({"n": n, **controlla(conto, note)}), flush=True)
         except Exception:  # un conto scritto male non deve fermare gli altri, né far dire che è sbagliato
             continue
 

@@ -167,6 +167,11 @@ class Dialogo:
         fatti = []
         try:
             fatti = conti.rifai(self.motore.verifica(messaggi, verifica, self.sistema))
+            dubbi = [f for f in fatti if not f["torna"]]
+            if dubbi:  # di solito ha sbagliato chi ha trascritto il conto, non la risposta: prima di dirlo si riguarda
+                fatti = conti.confermati(fatti, self.motore.verifica(messaggi, verifica, self.sistema, dubbi))
+                if verifica.is_set():
+                    fatti = []  # interrotto da un'altra domanda: un avviso non confermato non si mostra
             if fatti and not verifica.is_set():
                 self.contati(codice, fatti)
         except Exception:  # è un di più: se non riesce, la risposta resta com'era

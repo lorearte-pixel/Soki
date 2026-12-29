@@ -45,7 +45,8 @@ tornano. Se uno non torna mostra il risultato giusto, e lo aggiunge anche agli a
 controllo si ferma e lascia il posto.
 
 Controlla al massimo sei conti, scelti e trascritti dal modello: **non** il ragionamento, né i conti che non elenca. Se non sa
-rifarne uno, non dice niente. Un "non torna" può anche essere un conto trascritto male: guarda i passaggi.
+rifarne uno, non dice niente. Se uno non torna, prima di avvisarti lo fa
+trascrivere una seconda volta: di solito quindi l'errore è nella risposta, ma qualche volta è ancora un conto trascritto male. Guarda i passaggi.
 
 ### Mappa del corso
 

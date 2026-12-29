@@ -278,17 +278,39 @@ class Soki(unittest.TestCase):
                 ("solve(lambda**2+3*lambda+2,lambda)", "[-1,-2]", True), ("solve(x**2-2*x+1,x)", "1", True), ("diff(t*exp(-2*t),t)", "exp(-2*t)*(1+2*t)", False),
                 ("integrate(2*x,x)", "x**2+3", True), ("integrate(2*x,x)", "x**3", False), ("gradi(atan(2))-360", "63.4", True), ("sqrt(2)", "1.41", True),
                 (f"{a}*Matrix([1,1])", "[3,7]", True), (f"{a}*Matrix([1,1])", "[7,3]", False), ("Matrix([[1,0],[0,1]])*Matrix([[a,1],[2,3]])", "Matrix([[a,1],[2,3])", True),
-                ("maggiori([-1,-1,-1],0)", "0", True), ("maggiori([-1,-1,-1],0)", "3", False), ("minori([-1,-3,2],-2)", "1", True), ("maggiori([p,-1],0)", "1", None),
+                ("Abs((1+0.1*j)/(1+j))", "0.71", True), ("Abs((1+0.1*j)/(1+j))", "0.81", False), ("Abs(1+2j)", "sqrt(5)", True), ("Sum(j,(j,1,4))", "10", True),
+                ("(1-sin(radianti(30)))/(1+sin(radianti(30)))", "1/3", True), ("Abs(1/(1+omega))", "0.5", None), ("diff(x**2,x)", "2", False),
+                ("[-0.45*10,10*sqrt(1-0.45**2)]", "-4.5+8.9*I", True), ("[-0.45*10,10*sqrt(1-0.45**2)]", "-4.5+7.9*I", False), ("eigenvals(Matrix([[2,0],[0,3]]))", "2+3*I", False),
+                ("20*log10(0.1)", "20", False), ("maggiori([-1,-1,-1],0)", "0", True), ("maggiori([-1,-1,-1],0)", "3", False), ("maggiori([-1,-3],-3)", "2", True), ("maggiori([0,-1,-2],0)", "3", False), ("minori([-1,-3],-1)", "2", True), ("minori([-1,-3,2],-2)", "1", True), ("maggiori([p,-1],0)", "1", None),
                 # di questi non si dice niente: non calcolano, non si capiscono, oppure non sono matematica
                 ("-2", "-2", None), ("9**9**9", "1", None), ("y = x", "x", None), ("__import__('os').getcwd()", "1", None), ("(1).__class__", "1", None)]
         fatti = {f["cosa"]: f for f in conti.rifai([{"cosa": str(i), "calcolo": k, "scritto": s, "circa": False} for i, (k, s, _) in enumerate(casi)])}
         for i, (calcolo, scritto, atteso) in enumerate(casi):
             with self.subTest(calcolo=calcolo, scritto=scritto):
                 self.assertIs(fatti.get(str(i), {}).get("torna"), atteso)
+        attenua = conti.rifai([{"cosa": f"{c} in dB", "calcolo": "20*log10(0.1)", "scritto": s} for c, s in (("attenuazione", "20"), ("attenuazione", "30"))])
+        self.assertEqual([f["torna"] for f in attenua], [True, False])
         self.assertEqual((fatti["1"]["scritto"], fatti["1"]["giusto"]), ("2", "-2"))
         self.assertEqual(conti.leggi('```json\n{"conti": [{"cosa": "a", "calcolo": "1+1", "scritto": "2"}, {"cosa": 3}]}```')[0]["scritto"], "2")
         self.assertEqual((conti.leggi("niente"), conti.leggi('{"conti": 5}'), conti.rifai([])), ([], [], []))
         self.assertEqual([conti.possibili(x) for x in ("$\\det A = -2$", "circa: $\\omega \\approx 3$", "Il sistema è lineare.")], [True, True, False])
+
+    def test_conti_che_non_tornano_riguardati(self):
+        def conto(cosa, calcolo, scritto):
+            return {"cosa": cosa, "calcolo": calcolo, "scritto": scritto, "circa": False}
+        fatti = conti.rifai([conto("soglia", "180-80", "-100"), conto("somma", "1+1", "2"), conto("det", "2*3", "5"), conto("altro", "2*4", "9")])
+        dubbi = [f for f in fatti if not f["torna"]]
+        self.assertEqual([f["cosa"] for f in dubbi], ["soglia", "det", "altro"])
+        domanda, formato = conti.da_riguardare(dubbi)
+        self.assertIn("1. soglia\n2. det\n3. altro\n", domanda)
+        self.assertNotIn("-100", domanda)  # se sa che non torna, aggiusta il risultato
+        ancora = conti.riscritti(json.dumps({"1": {"calcolo": "-180+80"}, "2": {"calcolo": "3*2", "scritto": "6"}, "3": {"calcolo": "boh("}}), dubbi)
+        self.assertEqual([x["scritto"] for x in ancora], ["-100", "5", "9"])
+        self.assertEqual(conti.riscritti('{"1": 3}', dubbi), [])
+        self.assertEqual(list(formato["json_schema"]["schema"]["properties"]), ["1", "2", "3"])
+        # il primo era trascritto male; il terzo adesso non si capisce, e vale com'era
+        self.assertEqual([(f["cosa"], f["torna"]) for f in conti.confermati(fatti, ancora)], [("somma", True), ("det", False), ("altro", False)])
+        self.assertEqual(conti.confermati(fatti, []), fatti)
 
     def test_conti_controllati_dopo_la_risposta(self):
         class Finto:
@@ -296,7 +318,9 @@ class Soki(unittest.TestCase):
                 yield "testo", "fa $1+1=3$"
                 yield "fine", "stop"
 
-            def verifica(self, messaggi, ferma, sistema):
+            def verifica(self, messaggi, ferma, sistema, dubbi=None):
+                if dubbi:
+                    return [x["conto"] for x in dubbi]
                 visti.append(messaggi[-1]["content"])
                 if len(visti) == 1:
                     inizio.set()
@@ -312,7 +336,7 @@ class Soki(unittest.TestCase):
         while not tenuti and time.time() < fine:
             time.sleep(0.01)
         self.assertEqual(visti, ["fa $1+1=3$"] * 2)
-        self.assertEqual(tenuti, [(d.voci[1]["id"], [{"cosa": "somma", "torna": False, "scritto": "3", "giusto": "2"}])])
+        self.assertEqual(tenuti, [(d.voci[1]["id"], [{"n": 0, "cosa": "somma", "conto": {"cosa": "somma", "calcolo": "1+1", "scritto": "3", "circa": None}, "torna": False, "scritto": "3", "giusto": "2"}])])
         self.assertIn(("conti", {"id": d.voci[0]["id"], "conti": []}), eventi)
 
     def test_conversazione_lunga_perde_solo_gli_scambi_vecchi(self):
