@@ -184,12 +184,13 @@ dialog[open]::backdrop { opacity: 1; }
 #testo:empty + #benvenuto { display: flex; }
 #anteprima:not([hidden]) ~ #benvenuto { visibility: hidden; }
 #benvenuto > * { flex: none; animation: sale .55s var(--dolce) both; }
-#benvenuto img { width: 84px; height: 84px; margin-bottom: 14px; animation-name: sboccia; }
+#benvenuto svg { width: 180px; height: 180px; stroke: none; margin-bottom: 8px; overflow: visible; animation-name: sboccia; }
+#anima :is(.front, .back, .extra) { filter: drop-shadow(0 0 4px rgb(255 205 110 / .45)); }
 #benvenuto h1 { margin: 0 0 4px; font-size: 22px; font-weight: 600; animation-delay: .1s; }
 #benvenuto p { margin: 0; color: var(--tenue); animation-delay: .18s; }
 #benvenuto b { font-weight: 600; color: var(--testo); }
 @keyframes sboccia { from { opacity: 0; transform: scale(.6) rotate(-25deg); } }
-@media (max-height: 560px) { #benvenuto img { display: none; } }
+@media (max-height: 560px) { #benvenuto svg { display: none; } }
 #si { border-color: var(--slide); color: var(--slide); }
 #no { border-color: var(--piu); color: var(--piu); }
 .sotto-risposta .scelto.si { border-color: var(--slide); color: var(--slide); background: rgb(127 202 160 / .13); }
