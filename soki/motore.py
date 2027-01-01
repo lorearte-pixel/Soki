@@ -13,6 +13,7 @@ from contextlib import contextmanager
 from urllib.parse import urlsplit
 
 from . import config, conti
+from .misure import Misure
 from .server import NonParte, scegli
 
 FORMULE = r"""Scrivi ogni formula e ogni simbolo matematico in LaTeX: $...$ dentro una frase, $$...$$ su una riga a parte per i passaggi importanti.
@@ -125,8 +126,8 @@ def separa(flusso):
                 yield "testo", resto.lstrip()
 
 
-def pezzi(righe):
-    """Dal flusso del server a coppie ("pensiero" | "testo" | "fine", contenuto)."""
+def pezzi(righe, visto=lambda dati: None):
+    """Dal flusso del server a coppie ("pensiero" | "testo" | "fine", contenuto). `visto` riceve ogni riga intera, per le misure."""
     for riga in righe:
         riga = riga.decode("utf-8").strip()
         if not riga.startswith("data:") or riga == "data: [DONE]":
@@ -135,6 +136,7 @@ def pezzi(righe):
         if "error" in dati:
             errore = dati["error"]
             raise Occupato("Il modello ha dato un errore: " + str(errore.get("message", "") if isinstance(errore, dict) else errore)[:200])
+        visto(dati)
         for scelta in dati.get("choices") or []:
             delta = scelta.get("delta") or {}
             pensiero = delta.get("reasoning_content") or delta.get("reasoning")  # llama.cpp e LM Studio, oppure Ollama
@@ -153,6 +155,7 @@ class Motore:
         self.blocco = threading.RLock()
         self.urgenti, self.conta, self.di_fondo = 0, threading.Lock(), None  # di_fondo: l'Event che ferma il lavoro che nessuno aspetta
         self.ultima = -math.inf  # quando si è finito di rispondere a qualcuno che aspettava
+        self.misure = Misure()
         self.cartella = tempfile.TemporaryDirectory(prefix="soki-", ignore_cleanup_errors=True)
         threading.Thread(target=self._sorveglia, daemon=True).start()
 
@@ -183,6 +186,27 @@ class Motore:
             time.sleep(0.05)
         return False
 
+    @contextmanager
+    def _misurata(self, lavoro, ferma, fondo=False, da=None):
+        """Misura una richiesta, attesa del turno e accensione comprese. `da` è quando lo studente l'ha fatta, se prima c'è stato altro."""
+        misura, esito = self.misure.nuova(lavoro, fondo, da), "errore"
+        try:
+            yield misura
+            # senza un "fine" il nostro server è caduto; un programma esterno può non mandarlo
+            esito = "errore" if misura.nostro else "ok"
+        except GeneratorExit:  # chi chiedeva ha smesso di ascoltare
+            esito = "interrotta"
+            raise
+        finally:
+            self._caduto()
+            self.misure.finita(misura, "ok" if misura.completa else "interrotta" if ferma.is_set() else esito)
+
+    def _caduto(self):
+        """Lo dice al pannello se llama.cpp si è chiuso da solo."""
+        server = self.server
+        if server and server.nostro and not self.finito and not server.acceso():
+            self.misure.cambia("errore")
+
     def _accendi(self):
         if self.finito:
             raise Occupato("Soki si sta chiudendo.")
@@ -190,15 +214,28 @@ class Motore:
             return
         self.server = None
         try:
+            self._avvia()
+        except InPausa:
+            self.misure.cambia("pausa" if self.voluto else "spento")  # se non è voluto, dopo la pausa non si riaccende da solo
+            raise
+        except BaseException:
+            self.misure.cambia("errore")
+            raise
+        self.misure.cambia("pronto")
+
+    def _avvia(self):
+        try:
             impostazioni = config.leggi()  # rilette a ogni accensione: una correzione vale subito
         except config.ConfigErrata as e:
             raise Occupato(str(e)) from e
+        self.misure.configura(impostazioni)
         ora = time.localtime()
         pausa = config.pausa(impostazioni["pause"], ora.tm_hour, ora.tm_min)
         if pausa:
             raise InPausa(f"Fino alle {pausa['a']} la scheda video serve a {pausa.get('motivo', 'altro')}. Riprova dopo.")
         server = scegli(impostazioni, self.cartella.name)
         if server.nostro:
+            self.misure.cambia("accensione")
             self._controlla_scheda()
             self.avviso(f"Accendo {impostazioni['nome']}: può volerci mezzo minuto…")
         try:
@@ -224,8 +261,7 @@ class Motore:
                 return
             try:
                 self._accendi()
-                for _ in self._manda([{"role": "user", "content": "ciao"}], "veloce", threading.Event(), self.sistema, 1):
-                    pass
+                self._fai_leggere([{"role": "user", "content": "ciao"}], self.sistema)
                 self.avviso(f"Pronto: {self.server.config['nome']} è acceso.")
             except InPausa as e:
                 if not zitto:
@@ -234,12 +270,20 @@ class Motore:
                 self.voluto = False
                 self.avviso(str(e) if isinstance(e, Occupato) else f"Errore imprevisto: {e!r}")
 
-    def chiedi(self, messaggi, ragionamento, ferma, sistema=SISTEMA):
-        """Genera i pezzi della risposta. `ferma` è un Event: chiudendo la connessione il server smette di scrivere."""
-        with self._turno():
+    def _fai_leggere(self, messaggi, sistema):
+        """Una risposta di un solo token, che non interessa a nessuno: al modello resta in memoria ciò che ha letto."""
+        ferma = threading.Event()
+        with self._misurata("anticipo", ferma, fondo=True) as misura:
+            for _ in self._manda(messaggi, "veloce", ferma, sistema, 1, misura=misura):
+                pass
+
+    def chiedi(self, messaggi, ragionamento, ferma, sistema=SISTEMA, da=None):
+        """Genera i pezzi della risposta. `ferma` è un Event: chiudendo la connessione il server smette di scrivere.
+        `da` è quando lo studente ha premuto Invio (`time.monotonic()`), se prima della richiesta si è fatto altro."""
+        with self._misurata("domanda", ferma, da=da) as misura, self._turno():
             self._accendi()
             self.avviso("Sto guardando…")
-            yield from self._manda(messaggi, ragionamento, ferma, sistema)
+            yield from self._manda(messaggi, ragionamento, ferma, sistema, misura=misura)
 
     def anticipa(self, messaggi, sistema):
         """Fa leggere al modello una conversazione prima che arrivi la domanda. Se è spento o occupato rinuncia: False, da riprovare."""
@@ -249,8 +293,7 @@ class Motore:
         try:
             if not self.server or not self.server.nostro:
                 return False
-            for _ in self._manda([*messaggi, {"role": "user", "content": "ciao"}], "veloce", threading.Event(), sistema, 1):
-                pass
+            self._fai_leggere([*messaggi, {"role": "user", "content": "ciao"}], sistema)
             return True
         except Occupato:  # riprovare non serve: il motivo lo dirà la prossima domanda
             return True
@@ -261,39 +304,41 @@ class Motore:
     def verifica(self, messaggi, ferma, sistema, dubbi=None):
         """I conti dell'ultima risposta da rifare, scritti dal modello, oppure i `dubbi`, cioè quelli che non tornano, trascritti di nuovo.
         Non lo accende apposta e non dà avvisi: è un di più."""
-        with self._turno():
+        with self._misurata("conti", ferma) as misura, self._turno():
             if not self.server or ferma.is_set():
                 return []
             domanda, formato = conti.da_riguardare(dubbi) if dubbi else (conti.RICHIESTA, conti.FORMATO)
             richiesta = [*messaggi, {"role": "user", "content": domanda}]
-            testo = "".join(p for tipo, p in self._manda(richiesta, "veloce", ferma, sistema, altro={"response_format": formato, "temperature": 0})
+            testo = "".join(p for tipo, p in self._manda(richiesta, "veloce", ferma, sistema, altro={"response_format": formato, "temperature": 0}, misura=misura)
                             if tipo == "testo")
         return [] if ferma.is_set() else conti.riscritti(testo, dubbi) if dubbi else conti.leggi(testo)
 
-    def decidi(self, domanda, ferma, sistema, formato=None, ragionamento="veloce", fondo=False, tetto=None):
+    def decidi(self, domanda, ferma, sistema, formato=None, ragionamento="veloce", fondo=False, tetto=None, lavoro="altro"):
         """Una risposta fuori dalla conversazione, in JSON se c'è un `formato`. `domanda` è un testo o già una lista di messaggi.
         Se il modello è spento lo accende. Con `fondo` invece aspetta che sia acceso e libero, e lascia il posto a chiunque arrivi:
-        allora `ferma` risulta premuto e la richiesta va rifatta. `tetto` sono i token di ragionamento, dopo i quali risponde comunque."""
+        allora `ferma` risulta premuto e la richiesta va rifatta. `tetto` sono i token di ragionamento, dopo i quali risponde comunque.
+        `lavoro` dice a che cosa serve, per le misure."""
         messaggi = [{"role": "user", "content": domanda}] if isinstance(domanda, str) else domanda
         altro = {"temperature": 0, **({"response_format": formato} if formato else {})}
 
-        def risposta():
+        def risposta(misura):
             self._accendi()
             if tetto and self.server.nostro:
                 altro["thinking_budget_tokens"] = tetto
-            return "".join(p for tipo, p in self._manda(messaggi, ragionamento, ferma, sistema, altro=altro) if tipo == "testo")
-        if not fondo:
-            with self._turno():
-                return risposta()
-        if not self._turno_di_fondo(ferma):
-            return ""
-        try:
-            return risposta()
-        finally:
-            self.di_fondo = None
-            self.blocco.release()
+            return "".join(p for tipo, p in self._manda(messaggi, ragionamento, ferma, sistema, altro=altro, misura=misura) if tipo == "testo")
+        with self._misurata(lavoro, ferma, fondo) as misura:
+            if not fondo:
+                with self._turno():
+                    return risposta(misura)
+            if not self._turno_di_fondo(ferma):
+                return ""
+            try:
+                return risposta(misura)
+            finally:
+                self.di_fondo = None
+                self.blocco.release()
 
-    def _manda(self, messaggi, ragionamento, ferma, sistema, massimo=None, altro=None):
+    def _manda(self, messaggi, ragionamento, ferma, sistema, massimo=None, altro=None, *, misura):
         self.uso, server = time.monotonic(), self.server
         dati = corpo(server.config, server.modello, messaggi, ragionamento, sistema)
         if massimo:
@@ -301,15 +346,18 @@ class Motore:
         dati.update(altro or {})
         if server.nostro and "response_format" not in dati:  # llama.cpp non accetta insieme un formato e una grammatica
             dati.update(senza_cinese(dati["messages"], sistema))
+        if server.nostro and self.misure.indirizzo:
+            dati.update(timings_per_token=True, return_progress=True)
         dove = urlsplit(server.indirizzo)
         rete = (http.client.HTTPSConnection if dove.scheme == "https" else http.client.HTTPConnection)(dove.netloc, timeout=180)
+        misura.parte(server.nostro)
         try:
             rete.request("POST", dove.path + "/chat/completions", json.dumps(dati),
                          {"Content-Type": "application/json", **({"Authorization": f"Bearer {server.chiave}"} if server.chiave else {})})
             risposta = rete.getresponse()
             if risposta.status != 200:
                 raise Occupato(rifiuto(risposta.status, risposta.read().decode("utf-8", "replace")))
-            for pezzo in separa(pezzi(risposta)):
+            for pezzo in misura.mostrati(separa(misura.arrivati(pezzi(risposta, misura.riga)))):
                 if ferma.is_set():
                     return
                 yield pezzo
@@ -327,6 +375,8 @@ class Motore:
                 self.server.chiudi()
                 self.server = None
                 self.avviso("Modello spento: si riaccende " + ("dopo la pausa." if pausa else "alla prossima domanda."))
+            if not self.server:
+                self.misure.cambia("pausa" if pausa else "spento")
 
     def _sorveglia(self):
         while True:
@@ -334,6 +384,7 @@ class Motore:
             self._controlla()
 
     def _controlla(self):
+        self._caduto()
         server, ora = self.server, time.localtime()
         if server is None:
             if self.voluto:
@@ -350,4 +401,6 @@ class Motore:
         self.finito = True
         if self.server:
             self.server.chiudi()
+        self.misure.cambia("spento")
+        self.misure.chiudi()
         self.cartella.cleanup()

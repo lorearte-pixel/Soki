@@ -210,6 +210,7 @@ def _fuori(divisi):
 
 class Traccia(Lavoro):
     """La mappa di un corso per volta."""
+    TIPO = "mappa"
 
     def __init__(self, *a):
         super().__init__(*a)

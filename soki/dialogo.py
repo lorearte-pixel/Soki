@@ -80,9 +80,11 @@ class Dialogo:
         if not stessa:
             self.invia("pulisci" if nota is None else "nota", nota)
 
-    def chiedi(self, domanda, pulsante=False, meglio=False, ritaglio=None, citazione="", apribile=True, citata=""):
+    def chiedi(self, domanda, pulsante=False, meglio=False, ritaglio=None, citazione="", apribile=True, citata="", da=None):
         """True se la domanda è partita. Con `pulsante` la domanda è il nome di una di quelle pronte.
-        `citazione` è il pezzo di una risposta a cui si riferisce, `citata` il codice di quella risposta. Senza `apribile` si risponde anche se sembra una richiesta di aprire un PDF."""
+        `citazione` è il pezzo di una risposta a cui si riferisce, `citata` il codice di quella risposta. Senza `apribile` si risponde anche se sembra una richiesta di aprire un PDF.
+        `da` è quando è stata fatta (`time.monotonic()`), se non adesso."""
+        da = time.monotonic() if da is None else da
         with self.blocco:
             domanda = domanda.strip()
             if self.occupata or not domanda:
@@ -90,7 +92,7 @@ class Dialogo:
             if self.apre and apribile and not pulsante and not ritaglio and not citazione and apri.possibile(domanda):
                 self.occupata, self.ferma = True, threading.Event()
                 self.verifica.set()
-                threading.Thread(target=self._apri, args=(domanda, meglio, self.ferma), daemon=True).start()
+                threading.Thread(target=self._apri, args=(domanda, meglio, self.ferma, da), daemon=True).start()
                 return True
             scritta = "" if pulsante else domanda
             if (self.riprende(scritta, citata) if citazione else self.prepara(scritta)) is None:
@@ -109,10 +111,10 @@ class Dialogo:
         self.invia("domanda", {"testo": domanda, "ritaglio": ritaglio, "citazione": citazione, "pagina": self.pagina})
         threading.Thread(target=self._rispondi, daemon=True, args=(
             self.messaggi, scritta, testo, "a_fondo" if meglio else "veloce", self.ferma,
-            pulsante and domanda == COPIA, voce, self.verifica)).start()
+            pulsante and domanda == COPIA, voce, self.verifica, da)).start()
         return True
 
-    def _apri(self, domanda, meglio, ferma):
+    def _apri(self, domanda, meglio, ferma, da):
         self.invia("occupata", True)
         self.invia("stato", "Cerco il PDF…")
         fatto = True
@@ -125,14 +127,14 @@ class Dialogo:
         self.occupata = False
         self.invia("occupata", False)
         if not fatto:
-            self.chiedi(domanda, meglio=meglio, apribile=False)
+            self.chiedi(domanda, meglio=meglio, apribile=False, da=da)
 
-    def _rispondi(self, messaggi, scritta, chiesto, ragionamento, ferma, da_copiare, voce, verifica):
+    def _rispondi(self, messaggi, scritta, chiesto, ragionamento, ferma, da_copiare, voce, verifica, da):
         testo, motivo, errore = "", None, None
         try:
             trovato = self.cerca(scritta, ferma) if self.cerca else ""
             messaggi = [*messaggi, {"role": "user", "content": contenuto((trovato + "\n\nDOMANDA\n" if trovato else "") + chiesto, voce["ritaglio"])}]
-            for tipo, pezzo in self.motore.chiedi(messaggi, ragionamento, ferma, self.sistema):
+            for tipo, pezzo in self.motore.chiedi(messaggi, ragionamento, ferma, self.sistema, da=da):
                 if tipo == "testo":
                     testo += pezzo
                     self.invia("pezzo", pezzo)

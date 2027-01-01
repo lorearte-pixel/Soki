@@ -13,7 +13,8 @@ class Annullato(Exception):
 
 class Lavoro:
     """Uno per volta. `stato` è ciò che la pagina mostra: {**chi, "testo", "fatto"}, oppure {**chi, "errore"}; `chi` dice di che cosa si tratta.
-    Chi eredita scrive `_fai`."""
+    Chi eredita scrive `_fai` e, in `TIPO`, il nome del lavoro per le misure."""
+    TIPO = "altro"
 
     def __init__(self, motore, studio, invia, lettore=None):
         self.motore, self.studio, self.invia, self.lettore = motore, studio, invia, lettore
@@ -91,7 +92,7 @@ class Lavoro:
                 self.ferma = ferma = threading.Event()
                 if self.annullata:
                     raise Annullato
-                risposta = self.motore.decidi(messaggio, ferma, sistema, formato, fondo=True, tetto=tetto, **altro)
+                risposta = self.motore.decidi(messaggio, ferma, sistema, formato, fondo=True, tetto=tetto, lavoro=self.TIPO, **altro)
                 if self.annullata:
                     raise Annullato
                 if not ferma.is_set():

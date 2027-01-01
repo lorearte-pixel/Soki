@@ -209,6 +209,9 @@ Provato con Qwen4 35B, una scheda da 12 GB e 32 GB di RAM: usa circa 18 GB di RA
 ### In tutti e due i casi
 
 - `nome` è come chiamare il modello nei messaggi, `pause` sono gli orari in cui lasciare libera la scheda video.
+- `pannello`, facoltativo, è un indirizzo a cui Soki manda le prestazioni del modello, per esempio
+  `http://127.0.0.1:8765/api/push/modello`: stato, tempi e token di ogni richiesta, in JSON. Solo numeri, mai il testo di domande e
+  risposte né i nomi dei PDF. Se manca non si manda niente; se nessuno risponde, Soki non rallenta.
 - `ragionamento` è ciò che si aggiunge alla richiesta per una risposta normale (`veloce`) e per "Pensaci di più" (`a_fondo`), perché
   ogni modello ha il suo modo. Con llama.cpp, se manca, vale quello di Qwen4; con gli altri programmi non si aggiunge niente e
   "Pensaci di più" permette solo risposte più lunghe. Esempio per i modelli che si regolano con `enable_thinking`:
@@ -239,6 +242,7 @@ Provato con Qwen4 35B, una scheda da 12 GB e 32 GB di RAM: usa circa 18 GB di RA
 | `orale.py` | Simula l'orale: raccolte, domande, rincalzi e giudizi |
 | `dialogo.py` | Domande e risposte, in comune tra le due finestre |
 | `motore.py` | Richieste al modello e risposte |
+| `misure.py` | Tempi e token di ogni richiesta, per un pannello esterno |
 | `scansioni.py` | Trascrive le pagine senza testo |
 | `schema.py` | La forma delle risposte in JSON |
 | `server.py`, `config.py` | Dove gira il modello (acceso da Soki o da altri) e impostazioni |

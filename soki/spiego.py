@@ -123,6 +123,7 @@ def _scheda(codice):
 
 class Spiego(Lavoro):
     """Un confronto per volta. `invia(dato)` manda alla pagina a che punto è."""
+    TIPO = "spiego"
 
     # --- ciò che chiede la pagina ---
 

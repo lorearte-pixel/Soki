@@ -68,7 +68,7 @@ class Lettore:
         if str(p.numero) not in note:
             try:
                 foto = immagine_url(immagine(documento.file, p.numero))
-                testo = self.motore.decidi([{"role": "user", "content": contenuto(LEGGI, foto)}], ferma, SISTEMA, fondo=True)
+                testo = self.motore.decidi([{"role": "user", "content": contenuto(LEGGI, foto)}], ferma, SISTEMA, fondo=True, lavoro="scansioni")
             except Exception:  # file spostato, o il modello non ce la fa con questa pagina
                 self.saltate.add((documento.impronta, p.numero))
                 self.guasti += 1

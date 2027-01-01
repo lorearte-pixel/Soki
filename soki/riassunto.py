@@ -100,6 +100,7 @@ def pulito(testo):
 
 class Riassunti(Lavoro):
     """Un riassunto per volta. `invia(dato)` manda alla pagina a che punto è."""
+    TIPO = "riassunto"
 
     # --- ciò che chiede la pagina ---
 

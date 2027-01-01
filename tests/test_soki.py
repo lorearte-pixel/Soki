@@ -203,7 +203,7 @@ class Soki(unittest.TestCase):
         sempre = [{"da": "00:00", "a": "23:59", "motivo": "x"}]
         with (patch("soki.config.leggi", lambda: impostazioni), patch("soki.motore.scegli", lambda *a: Finto()),
               patch.object(motore, "_controlla_scheda", lambda: None),
-              patch.object(motore, "_manda", lambda *a: iter(richieste.append(a[3:]) or ()))):
+              patch.object(motore, "_manda", lambda *a, **k: iter(richieste.append(a[3:]) or ()))):
             impostazioni["pause"] = sempre
             motore.prepara("istruzioni")
             self.assertRegex(avvisi[-1], "23:59.*si accende da solo")
@@ -238,14 +238,14 @@ class Soki(unittest.TestCase):
 
     def test_dialogo_ricorda_la_conversazione_e_copia_solo_quando_serve(self):
         class Finto:
-            def chiedi(self, messaggi, ragionamento, ferma, sistema):
+            def chiedi(self, messaggi, ragionamento, ferma, sistema, **k):
                 visti.append((messaggi, ragionamento))
                 yield "testo", "risposta"
                 yield "fine", "stop"
         visti, eventi, copiati = [], [], []
         d = Dialogo(Finto(), lambda n, v=None: eventi.append((n, v)), "s", ((COPIA, "Trascrivi"),), lambda domanda: "" if domanda != "vuota" else None, copiati.append)
 
-        def chiedi(*a):
+        def chiedi(*a, **k):
             self.assertTrue(d.chiedi(*a))
             fine = time.time() + 5
             while d.occupata and time.time() < fine:
@@ -314,7 +314,7 @@ class Soki(unittest.TestCase):
 
     def test_conti_controllati_dopo_la_risposta(self):
         class Finto:
-            def chiedi(self, *a):
+            def chiedi(self, *a, **k):
                 yield "testo", "fa $1+1=3$"
                 yield "fine", "stop"
 
@@ -461,7 +461,7 @@ class Soki(unittest.TestCase):
 
     def test_il_dialogo_segue_la_lingua_dello_studente(self):
         class Finto:
-            def chiedi(self, messaggi, *a):
+            def chiedi(self, messaggi, *a, **k):
                 visti.append(messaggi[-1]["content"])
                 yield "testo", "r"
         visti = []
@@ -486,7 +486,7 @@ class Soki(unittest.TestCase):
 
     def test_termini_scritti_dal_modello(self):
         class Finto:
-            def decidi(self, messaggi, *a):
+            def decidi(self, messaggi, *a, **k):
                 self.visti = messaggi
                 return self.dice
         m, prima = Finto(), [{"role": "user", "content": "slide"}]
@@ -561,7 +561,7 @@ class Soki(unittest.TestCase):
         file, visti, eventi = self.radice / "Fisica" / "a.pdf", [], []
 
         class Finto:
-            def chiedi(self, messaggi, *a):
+            def chiedi(self, messaggi, *a, **k):
                 visti.append(messaggi)
                 yield "testo", "risposta [p. 1]"
                 yield "fine", "stop"
@@ -572,7 +572,7 @@ class Soki(unittest.TestCase):
             studio.finestra = 1
             d = Dialogo(Finto(), lambda *a: None, "s", (("Spiega", "Spiegami"),), lambda q: studio.guarda(d, q), None, studio.concluso)
 
-            def chiedi(*a):
+            def chiedi(*a, **k):
                 studio.davanti = aperta
                 letti = studio.anticipo(d)
                 self.assertTrue(d.chiedi(*a))
@@ -584,7 +584,7 @@ class Soki(unittest.TestCase):
             cercati = []
 
             class Traduce:
-                def decidi(self, messaggi, *a):
+                def decidi(self, messaggi, *a, **k):
                     cercati.append(messaggi)
                     return '{"termini": ["resistenza"]}'
             d.cerca = lambda q, ferma: studio.cerca(Traduce(), d, q, ferma)
@@ -644,7 +644,7 @@ class Soki(unittest.TestCase):
         risposte, attesa, giudizi, fondi = [], threading.Event(), [], set()
 
         class Finto:
-            def decidi(self, messaggi, ferma, sistema, formato, ragionamento, fondo):
+            def decidi(self, messaggi, ferma, sistema, formato, ragionamento, fondo, **k):
                 fondi.add((ragionamento, fondo))
                 chiesto = messaggi if isinstance(messaggi, str) else "\n".join(str(x["content"]) for x in messaggi[-2:])
                 campi = formato["json_schema"]["schema"]["properties"] if formato else {}
@@ -863,7 +863,7 @@ class Soki(unittest.TestCase):
         a.aggiorna()
         motore = SimpleNamespace(server=SimpleNamespace(nostro=True), ultima=float("-inf"), chieste=0)
 
-        def decidi(domanda, ferma, sistema, fondo):
+        def decidi(domanda, ferma, sistema, fondo, **k):
             self.assertTrue(fondo)
             motore.chieste += 1
             return risposta(ferma)
@@ -967,10 +967,10 @@ class Soki(unittest.TestCase):
         eventi, risposte, aperti = [], [], []
 
         class Finto:
-            def decidi(self, *a):
+            def decidi(self, *a, **k):
                 return risposte.pop(0)
 
-            def chiedi(self, *a):
+            def chiedi(self, *a, **k):
                 yield "testo", "Eccoti la risposta"
                 yield "fine", "stop"
         with (patch("soki.studio.memoria.impostazioni", lambda **k: {"cartella": str(self.radice)}),
@@ -1135,7 +1135,7 @@ class Soki(unittest.TestCase):
         class Finto:
             server, voluto, guasto = True, True, True
 
-            def decidi(self, testo, ferma, sistema, formato, fondo, tetto):
+            def decidi(self, testo, ferma, sistema, formato, fondo, tetto, **k):
                 campi = formato["json_schema"]["schema"]["properties"]
                 chieste.append(testo)
                 if not interrotto:  # arriva una domanda dello studente: la richiesta va rifatta
@@ -1213,7 +1213,7 @@ class Soki(unittest.TestCase):
         class Finto:
             server, voluto, guasto = True, True, True
 
-            def decidi(self, domanda, ferma, sistema, formato, fondo, tetto):
+            def decidi(self, domanda, ferma, sistema, formato, fondo, tetto, **k):
                 if formato:
                     return json.dumps({"parti": [{"da": 1, "tipo": "copertina", "nome": "C"}, {"da": 2, "tipo": "da studiare", "nome": "Prima"},
                                                  {"da": 3, "tipo": "da studiare", "nome": "Seconda"}]})
@@ -1279,7 +1279,7 @@ class Soki(unittest.TestCase):
         class Finto:
             server, voluto = True, True
 
-            def decidi(self, messaggi, ferma, sistema, formato, fondo, tetto, ragionamento="veloce"):
+            def decidi(self, messaggi, ferma, sistema, formato, fondo, tetto, ragionamento="veloce", **k):
                 chieste.append((messaggi, sistema, ragionamento))
                 if "altri_errori" not in formato["json_schema"]["schema"]["properties"]:
                     return json.dumps({"punti": [{"punto": t, "citazione": t, "pagina": p} for t, p in (("Il cliente ritrasmette", "p. 2"), ("Il server esegue", "p. 3"))]})

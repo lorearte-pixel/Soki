@@ -285,7 +285,7 @@ class Orale:
         if formato:
             messaggi = [*([{"role": "user", "content": messaggi}] if isinstance(messaggi, str) else messaggi), {"role": "user", "content": BARRE}]
         for _ in range(3):
-            testo = "" if ferma.is_set() else self.motore.decidi(messaggi, ferma, SISTEMA, formato, ragionamento, fondo)
+            testo = "" if ferma.is_set() else self.motore.decidi(messaggi, ferma, SISTEMA, formato, ragionamento, fondo, lavoro="orale")
             if ferma.is_set():
                 raise Fermato
             if not formato:
