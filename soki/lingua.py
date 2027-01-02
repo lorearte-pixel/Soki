@@ -13,7 +13,7 @@ CHIESTA = {"it": r"\b(?:in italiano|(?:in|into|to) italian)\b", "en": r"\b(?:in 
 UN_TERMINE = r"\b(?:dice|dicono|chiama|chiamano|say|said|called?|term|termine|parola|word)\b"  # "come si dice in inglese?" non chiede di cambiare lingua
 INGLESE = """Answer in English, even though the instructions, the previous messages or the slides may be in Italian. If you divide the answer into parts, use these
 titles instead of the Italian ones: FROM THE SLIDE (for DALLA SLIDE), FROM THE COURSE (for DAL CORSO), EXTRA (for IN PIÙ)."""
-ITALIANO = "Rispondi in italiano, anche se le pagine o i messaggi di prima sono in inglese. Usa i titoli DALLA SLIDE, DAL CORSO e IN PIÙ."
+ITALIANO = "Rispondi in italiano, anche se le pagine o i messaggi di prima sono in inglese. Se dividi la risposta in parti, i titoli sono DALLA SLIDE, DAL CORSO e IN PIÙ."
 
 
 def riconosci(testo):

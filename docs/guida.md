@@ -32,6 +32,12 @@ tua risposta può sbagliare.
 Quando ti fermi un paio di secondi su una pagina di un PDF, Soki la fa già leggere al modello, insieme alle pagine vicine: se poi
 chiedi, la risposta comincia prima. Succede solo con llama.cpp acceso da Soki e finché il modello è libero.
 
+### Esercizi
+
+Chiedi di risolvere un esercizio, tuo o della slide: Soki scrive i dati, il metodo del corso, i passaggi uno per uno e il risultato, senza
+dividere la risposta nelle tre parti. Se scrivi il tuo svolgimento cerca il primo errore e corregge da lì; se chiedi solo un aiuto ti dice come
+cominciare. Il risultato può essere sbagliato: guarda anche il controllo dei conti qui sotto.
+
 ### Chiedere di un pezzo della risposta
 
 Evidenzia con il mouse un pezzo di una risposta: "Rispiega" te lo rispiega subito con parole più semplici, "Rispondi" lo cita nella tua
